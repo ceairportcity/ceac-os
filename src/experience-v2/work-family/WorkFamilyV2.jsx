@@ -1,4 +1,3 @@
-import { CalendarDays, ChevronRight } from "lucide-react";
 import { CeacIcon } from "../icons";
 import { Button, StatusBadge } from "../components";
 
@@ -65,12 +64,12 @@ export function WorkPageHeader({
           {weeklyActionLabel ? (
             <button type="button" className="ev2w-weekly-feature" onClick={onWeeklyAction}
               aria-label="Open This Week — weekly plans and checklists">
-              <span className="ev2w-weekly-feature-icon" aria-hidden="true"><CalendarDays size={20} strokeWidth={1.85} /></span>
+              <span className="ev2w-weekly-feature-icon" aria-hidden="true"><CeacIcon name="calendar" size="row" decorative /></span>
               <span className="ev2w-weekly-feature-copy">
                 <strong>{weeklyActionLabel}</strong>
                 <small>Weekly plans and checklists</small>
               </span>
-              <ChevronRight size={18} className="ev2w-weekly-feature-arrow" aria-hidden="true" />
+              <span className="ev2w-weekly-feature-arrow"><CeacIcon name="chevronRight" size="meta" decorative /></span>
             </button>
           ) : null}
         </div>
