@@ -27,6 +27,7 @@ export default function ManagerWork({ me, openItem, goAssign, openWeeklyPlan }) 
   const [given, setGiven] = useState([]);
   const [team, setTeam] = useState([]);
   const [reviews, setReviews] = useState([]);
+  const [routineReviews, setRoutineReviews] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const readGeneration = useRef(0);
@@ -47,9 +48,9 @@ export default function ManagerWork({ me, openItem, goAssign, openWeeklyPlan }) 
     setLoadedScope("");
     setLoading(true);
     setError(null);
-    setMine([]); setGiven([]); setTeam([]); setReviews([]);
+    setMine([]); setGiven([]); setTeam([]); setReviews([]); setRoutineReviews([]);
     try {
-      const [mineResult, givenResult, teamResult, reviewResult] = await Promise.all([
+      const [mineResult, givenResult, teamResult, reviewResult, routineReviewResult] = await Promise.all([
         supabase.from("work_items")
           .select("id,ref,title,kind,status,origin,project_id,due_at,created_at,assigned_by,assignee_id,projects(name),profiles!work_items_assignee_id_fkey(full_name)")
           .eq("org_id", me.org_id).eq("assignee_id", me.id).order("created_at", { ascending: false }),
@@ -61,8 +62,11 @@ export default function ManagerWork({ me, openItem, goAssign, openWeeklyPlan }) 
           .eq("org_id", me.org_id).in("unit_id", managedUnitIds).neq("assignee_id", me.id).order("created_at", { ascending: false })
           : Promise.resolve({ data: [], error: null }),
         supabase.rpc("my_work_attention_queue"),
+        // A recurring routine is reviewed per recorded date, not by closing
+        // the parent work item. The RPC checks the real per-item reviewer route.
+        supabase.rpc("my_routine_review_queue"),
       ]);
-      const err = [mineResult.error, givenResult.error, teamResult.error, reviewResult.error].find(Boolean);
+      const err = [mineResult.error, givenResult.error, teamResult.error, reviewResult.error, routineReviewResult.error].find(Boolean);
       if (err) throw err;
       if (request !== readGeneration.current) return;
       setMine(mineResult.data || []);
@@ -71,6 +75,7 @@ export default function ManagerWork({ me, openItem, goAssign, openWeeklyPlan }) 
       setReviews((reviewResult.data || [])
         .filter((row) => row.action_kind === "review_required")
         .sort((left, right) => new Date(left.action_at) - new Date(right.action_at)));
+      setRoutineReviews(routineReviewResult.data || []);
     } catch (err) {
       if (request === readGeneration.current)
         setError(humanError(err, "Manager work could not be loaded."));
@@ -82,6 +87,16 @@ export default function ManagerWork({ me, openItem, goAssign, openWeeklyPlan }) 
     }
   }
 
+
+  const pendingReviews = useMemo(() => [
+    ...reviews,
+    ...routineReviews.map(row => ({
+      action_kind: "routine_review_required", submission_id: row.occurrence_id,
+      work_item_id: row.work_item_id, work_title: row.work_title,
+      assignee_name: row.assignee_name, unit_name: row.unit_name,
+      action_at: row.submitted_at, routine_date: row.occurred_on,
+    })),
+  ].sort((left, right) => new Date(left.action_at) - new Date(right.action_at)), [reviews, routineReviews]);
 
   const activeGiven = useMemo(() => given.filter((item) => !COMPLETE.has(item.status)), [given]);
   const activeTeam = useMemo(() => team.filter((item) => !COMPLETE.has(item.status)), [team]);
@@ -100,7 +115,7 @@ export default function ManagerWork({ me, openItem, goAssign, openWeeklyPlan }) 
     ["mine", "My work", mine.filter((item) => item.status !== "cancelled").length],
     ["created", "Created by me", createdByMe.length],
     ["given", "Given out", activeGiven.length],
-    ["reviews", "For review", reviews.length],
+    ["reviews", "For review", pendingReviews.length],
     ["completed", "Completed", completedByMe.length],
     ["team", "Team work", activeTeam.length],
     ["routines", "Routines", routines.length],
@@ -135,16 +150,16 @@ export default function ManagerWork({ me, openItem, goAssign, openWeeklyPlan }) 
     {scopedLoading && <LoadingState label="Loading manager work…" />}
 
     {!scopedLoading && !error && view === "oversight" && <><WorkTabs items={views} value={view} onChange={setView} ariaLabel="Manager work views" /><WorkOversightWorkspace me={me} openItem={openItem} /></>}
-    {!scopedLoading && !error && view !== "oversight" && <WorkRegisterLayout me={me} rows={[...mine,...given,...team]} reviews={reviews} role="manager"
+    {!scopedLoading && !error && view !== "oversight" && <WorkRegisterLayout me={me} rows={[...mine,...given,...team]} reviews={pendingReviews} role="manager"
       selectedId={view === "reviews" ? null : selectedInView}
       onClose={() => setSelectedWorkId("none")} openItem={openItem}
-      recordCount={view === "reviews" ? reviews.length : rows.length}
+      recordCount={view === "reviews" ? pendingReviews.length : rows.length}
       tabs={<WorkTabs items={views} value={view} onChange={setView} ariaLabel="Manager work views" />}>
-      {view === "reviews" ? (reviews.length ? <WorkGroup title="Waiting for your review" count={reviews.length}>
-        {reviews.map(row=><WorkReviewRow key={row.submission_id} title={row.work_title}
+      {view === "reviews" ? (pendingReviews.length ? <WorkGroup title="Waiting for your review" count={pendingReviews.length}>
+        {pendingReviews.map(row=><WorkReviewRow key={`${row.action_kind}:${row.submission_id}`} title={row.routine_date ? `${row.work_title} · ${row.routine_date}` : row.work_title}
           person={row.assignee_name || "Team member"} context={row.project_name || row.unit_name}
           submitted={`submitted ${new Date(row.action_at).toLocaleString("en-GB")}`}
-          note="Review authority is assigned to you for this item." onClick={() => openItem(row.work_item_id)} />)}
+          note={row.routine_date ? "Review this completed routine date; its repeating schedule stays active." : "Review authority is assigned to you for this item."} onClick={() => openItem(row.work_item_id, row.routine_date || undefined)} />)}
       </WorkGroup> : <WorkEmpty title="Nothing waiting for review" description="New submissions available to you will appear here." />)
       : <ResponsibilityRegister key={view} rows={rows} selectedId={selectedInView}
           onSelect={setSelectedWorkId} onAdd={() => setAddingMyWork(true)}
