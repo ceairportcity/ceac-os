@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { mergeWorkReviewQueues } from "../src/lib/workReviewQueues.js";
 
 const source = (path) => readFileSync(path,"utf8");
 
@@ -86,4 +87,21 @@ test("staff sends a completed routine date to the responsible human reviewer, no
   assert.match(migration,/REVOKE ALL ON FUNCTION public\.my_routine_review_queue\(\) FROM PUBLIC, anon/);
   assert.match(migration,/GRANT EXECUTE ON FUNCTION public\.my_routine_review_queue\(\) TO authenticated/);
   assert.doesNotMatch(migration,/SECURITY DEFINER/);
+});
+
+
+test("Manager, HR and Executive use the same real-authority routine review queue", () => {
+  for (const path of ["src/screens/ManagerWork.jsx","src/screens/AdminWork.jsx","src/screens/ExecutiveWork.jsx"]) {
+    const screen=source(path);
+    assert.match(screen,/supabase\.rpc\("my_routine_review_queue"\)/);
+    assert.match(screen,/mergeWorkReviewQueues\(/);
+    assert.match(screen,/row\.routine_date \|\| undefined/);
+    assert.match(screen,/For review/);
+  }
+  const reviews=mergeWorkReviewQueues(
+    [{action_kind:"review_required",submission_id:"task1",action_at:"2026-12-03T08:00:00Z"}],
+    [{occurrence_id:"date1",work_item_id:"routine1",work_title:"Report",occurred_on:"2026-12-02",submitted_at:"2026-12-02T18:00:00Z"}]
+  );
+  assert.deepEqual(reviews.map(row=>row.submission_id),["date1","task1"]);
+  assert.equal(reviews[0].routine_date,"2026-12-02");
 });
