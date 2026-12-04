@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {phonePresentationMetrics,needsPhoneViewportRepair} from "../src/lib/phonePresentation.js";
+import {phonePresentationMetrics,needsPhoneViewportRepair,phoneResponsiveMediaWidth} from "../src/lib/phonePresentation.js";
 
 test("installed iPhone stays in handset presentation even with a 980px layout viewport", () => {
   const phone = phonePresentationMetrics({
@@ -55,4 +55,26 @@ test("WebKit's restored 980px PWA viewport is detected without confusing pinch z
   assert.equal(needsPhoneViewportRepair(stale),true);
   assert.equal(needsPhoneViewportRepair({...stale,innerWidth:390,visualViewport:{width:290}}),false);
   assert.equal(needsPhoneViewportRepair({...stale,screen:{width:834,height:1194},navigator:{userAgent:"Mozilla/5.0 (iPad)",maxTouchPoints:5}}),false);
+});
+
+
+test("landscape phone retains handset rules without cropping its wide physical frame", () => {
+  const landscape = {
+    screen: {width:844,height:390}, innerWidth:844, visualViewport:{width:844},
+    navigator:{userAgent:"Mozilla/5.0 (iPhone)",maxTouchPoints:5},
+  };
+  const dimensions=phonePresentationMetrics(landscape);
+  assert.deepEqual(dimensions,{phone:true,width:844});
+  assert.equal(phoneResponsiveMediaWidth(landscape,dimensions),390);
+  assert.equal(phoneResponsiveMediaWidth({...landscape,screen:{width:390,height:844}}),390);
+});
+
+test("pinch zoom cannot change the app frame or its responsive composition", () => {
+  const zoomed={
+    screen:{width:390,height:844}, innerWidth:390, visualViewport:{width:240},
+    navigator:{userAgent:"Mozilla/5.0 (iPhone)",maxTouchPoints:5},
+  };
+  assert.deepEqual(phonePresentationMetrics(zoomed),{phone:true,width:390});
+  assert.equal(phoneResponsiveMediaWidth(zoomed),390);
+  assert.equal(needsPhoneViewportRepair(zoomed),false);
 });
