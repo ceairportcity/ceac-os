@@ -64,3 +64,26 @@ test("P4 confirmed schedule reads refresh when the person or organisation change
   assert.match(assigned,/\[me\.id,me\.org_id,today\]/);
   assert.match(manager,/\[unitKey, today, me\.id, me\.org_id\]/);
 });
+
+
+test("staff sends a completed routine date to the responsible human reviewer, not the master task flow", () => {
+  const item=source("src/screens/Item.jsx");
+  const progress=source("src/components/RoutineDateProgress.jsx");
+  const manager=source("src/screens/ManagerWork.jsx");
+  const migration=source("supabase/migrations/20261204075200_routine_review_queue.sql");
+  assert.match(progress,/Send completed date for review/);
+  assert.match(progress,/does not send a completed routine for review/);
+  assert.match(item,/Send completed routine for review/);
+  assert.match(item,/record_routine_occurrence/);
+  assert.match(item,/Send this date for review/);
+  assert.match(manager,/supabase\.rpc\("my_routine_review_queue"\)/);
+  assert.match(manager,/pendingReviews\.map\(row=>/);
+  assert.match(manager,/openItem\(row\.work_item_id, row\.routine_date \|\| undefined\)/);
+  assert.match(migration,/SECURITY INVOKER/);
+  assert.match(migration,/public\.app_can_review_routine_work\(work\.id\)/);
+  assert.match(migration,/occurrence\.recorded_by IS DISTINCT FROM auth\.uid\(\)/);
+  assert.match(migration,/NOT EXISTS \([\s\S]*?public\.routine_occurrence_reviews/);
+  assert.match(migration,/REVOKE ALL ON FUNCTION public\.my_routine_review_queue\(\) FROM PUBLIC, anon/);
+  assert.match(migration,/GRANT EXECUTE ON FUNCTION public\.my_routine_review_queue\(\) TO authenticated/);
+  assert.doesNotMatch(migration,/SECURITY DEFINER/);
+});
