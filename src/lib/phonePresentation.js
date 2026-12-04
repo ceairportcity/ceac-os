@@ -14,12 +14,23 @@ export function phonePresentationMetrics(environment) {
   const knownPhone = /iPhone|iPod|Android.+Mobile/i.test(agent);
   const touch = Number(navigator.maxTouchPoints || 0) > 0;
   const physicalPhone = knownPhone || (touch && validWidth(shortSide) && shortSide <= 600);
-  const widths = [screenWidth, Number(environment.innerWidth), Number(environment.visualViewport?.width)]
+  // Pinch-to-zoom narrows visualViewport without changing the layout frame.
+  // Keep handset composition stable instead of turning zoom into a reflow.
+  const widths = [screenWidth, Number(environment.innerWidth)]
     .filter(validWidth);
   return {
     phone: physicalPhone,
     width: physicalPhone && widths.length ? Math.round(Math.min(...widths)) : null,
   };
+}
+
+// In landscape the screen can be 844px wide but is still a physical phone.
+// Use the handset's short side for responsive breakpoints, while preserving
+// the full available width for fixed overlays and the page frame.
+export function phoneResponsiveMediaWidth(environment, metrics = phonePresentationMetrics(environment)) {
+  if (!metrics.phone || !metrics.width) return null;
+  const shortSide = Math.min(Number(environment.screen?.width), Number(environment.screen?.height));
+  return validWidth(shortSide) ? Math.min(metrics.width, shortSide) : metrics.width;
 }
 
 export function needsPhoneViewportRepair(environment, metrics = phonePresentationMetrics(environment)) {
@@ -45,7 +56,7 @@ export function installPhonePresentation(environment = window) {
       root.style.setProperty("--ceac-phone-visible-width", `${metrics.width}px`);
     else root.style.removeProperty("--ceac-phone-visible-width");
 
-    media.sync(!printing && metrics.phone ? metrics.width : null);
+    media.sync(!printing ? phoneResponsiveMediaWidth(environment, metrics) : null);
 
     if (!needsPhoneViewportRepair(environment, metrics)) {
       if (!repairing) attempts = 0;
@@ -76,7 +87,7 @@ export function installPhonePresentation(environment = window) {
     environment.queueMicrotask(() => {
       queued = false;
       const metrics = phonePresentationMetrics(environment);
-      media.sync(!printing && metrics.phone ? metrics.width : null, true);
+      media.sync(!printing ? phoneResponsiveMediaWidth(environment, metrics) : null, true);
     });
   };
   environment.document.addEventListener('load', event => {

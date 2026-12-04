@@ -60,9 +60,35 @@ export default function PrivilegedMfaGate({ me, children, onVerified }) {
   }, [me]);
 
   useEffect(() => {
-    refresh();
-    const { data } = supabase.auth.onAuthStateChange(() => refresh());
-    return () => data.subscription.unsubscribe();
+    // The first assurance check is already outside the Auth event lock.
+    // INITIAL_SESSION is emitted by the new subscription and must not
+    // restart that same check (or hold Supabase's Auth callback open).
+    void refresh();
+    let pendingRefresh = null;
+    const { data } = supabase.auth.onAuthStateChange((event) => {
+      if (event === "INITIAL_SESSION") return;
+
+      // Supabase waits for promises returned by auth event subscribers.
+      // Returning refresh() here can deadlock its own session lock when the
+      // check later calls auth.mfa.getAuthenticatorAssuranceLevel().
+      // Hide stale privileged content synchronously; run provider checks
+      // only after the auth callback has completely returned.
+      ++refreshGeneration.current;
+      setState("checking");
+      setError(null);
+      if (pendingRefresh !== null) clearTimeout(pendingRefresh);
+      pendingRefresh = null;
+      if (event === "SIGNED_OUT") return;
+      pendingRefresh = setTimeout(() => {
+        pendingRefresh = null;
+        void refresh();
+      }, 0);
+    });
+    return () => {
+      ++refreshGeneration.current;
+      if (pendingRefresh !== null) clearTimeout(pendingRefresh);
+      data.subscription.unsubscribe();
+    };
   }, [refresh]);
 
   if (state === "checking") {

@@ -2,6 +2,7 @@ import { useEditorPosition } from "../lib/useEditorPosition";
 import WorkOversightWorkspace from "../components/WorkOversight";
 import { useEffect, useRef, useState } from "react";
 import { supabase } from "../lib/supabase";
+import { mergeWorkReviewQueues } from "../lib/workReviewQueues";
 import SelfWorkComposer from "../components/SelfWorkComposer";
 import WorkRegisterLayout from "../components/WorkRegisterInspector";
 import ResponsibilityRegister from "../components/ResponsibilityRegister";
@@ -47,19 +48,20 @@ export default function AdminWork({ me, openItem, goAssign, openWeeklyPlan }) {
     setMine([]); setGiven([]); setOrg([]); setReviews([]);
     try {
       const fields = "id,ref,title,kind,status,origin,project_id,due_at,assigned_by,assignee_id,unit_id,projects(name),units(name),profiles!work_items_assignee_id_fkey(full_name)";
-      const [mineR, givenR, orgR, reviewR] = await Promise.all([
+      const [mineR, givenR, orgR, reviewR, routineReviewR] = await Promise.all([
         supabase.from("work_items").select(fields).eq("org_id", me.org_id).eq("assignee_id", me.id).order("created_at", { ascending: false }),
         supabase.from("work_items").select(fields).eq("org_id", me.org_id).eq("assigned_by", me.id).neq("assignee_id", me.id).order("created_at", { ascending: false }),
         supabase.from("work_items").select(fields).eq("org_id", me.org_id).order("last_movement_at", { ascending: false }).limit(250),
         supabase.rpc("my_work_attention_queue"),
+        supabase.rpc("my_routine_review_queue"),
       ]);
-      const err = [mineR.error, givenR.error, orgR.error, reviewR.error].find(Boolean);
+      const err = [mineR.error, givenR.error, orgR.error, reviewR.error, routineReviewR.error].find(Boolean);
       if (err) throw err;
       if (request !== readGeneration.current) return;
       setMine(mineR.data || []);
       setGiven(givenR.data || []);
       setOrg(orgR.data || []);
-      setReviews((reviewR.data || []).filter((row) => row.action_kind === "review_required"));
+      setReviews(mergeWorkReviewQueues(reviewR.data || [], routineReviewR.data || []));
     } catch (err) {
       if (request === readGeneration.current)
         setError(humanError(err, "Administration work could not be loaded."));
@@ -120,10 +122,10 @@ export default function AdminWork({ me, openItem, goAssign, openWeeklyPlan }) {
       recordCount={view === "reviews" ? reviews.length : rows.length}
       tabs={<WorkTabs items={views} value={view} onChange={setView} ariaLabel="Admin work views" />}>
       {view === "reviews" ? (reviews.length ? <WorkGroup title="Waiting for your review" count={reviews.length}>
-        {reviews.map(row=><WorkReviewRow key={row.submission_id} title={row.work_title}
+        {reviews.map(row=><WorkReviewRow key={`${row.action_kind}:${row.submission_id}`} title={row.routine_date ? `${row.work_title} · ${row.routine_date}` : row.work_title}
           person={row.assignee_name || "Team member"} context={row.project_name || row.unit_name}
           submitted={`submitted ${new Date(row.action_at).toLocaleString("en-GB")}`}
-          note={row.responsible_reviewer_name && row.responsible_reviewer_id !== me.id ? `Responsible reviewer: ${row.responsible_reviewer_name}` : "Review authority is available to Administration."} onClick={() => openItem(row.work_item_id)} />)}
+          note={row.routine_date ? "Review this completed routine date; its repeating schedule stays active." : row.responsible_reviewer_name && row.responsible_reviewer_id !== me.id ? `Responsible reviewer: ${row.responsible_reviewer_name}` : "Review authority is available to Administration."} onClick={() => openItem(row.work_item_id, row.routine_date || undefined)} />)}
       </WorkGroup> : <WorkEmpty title="Nothing waiting for review" description="New submissions available to you will appear here." />)
       : <ResponsibilityRegister key={view} rows={rows} selectedId={selectedInView}
           onSelect={setSelectedWorkId} onAdd={() => setAddingMyWork(true)}

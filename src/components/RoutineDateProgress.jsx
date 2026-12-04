@@ -9,7 +9,7 @@ import { readRoutineSchedulePreview } from "../lib/readRoutineSchedulePreview";
 import { readRoutineDateProgress, routineEvidenceLinks } from "../lib/routineDateProgress";
 import RoutineSingleDateException from "./RoutineSingleDateException";
 
-const labels={in_progress:"In progress",waiting_on:"Waiting on",ready_for_review:"Ready for review"};
+const labels={in_progress:"In progress",waiting_on:"Waiting on",ready_for_review:"Ready to send for review"};
 /** One dated routine history, never the master task's checklist/completion. */
 export default function RoutineDateProgress({me,item,routine,steps,canRecord=false,canManageDates=false,canRecordAsReviewer=false,onRecordOccurrence,initialDate=null}) {
  const [date,setDate]=useState(()=>validRoutineDate(initialDate)||ghanaCalendarDate());
@@ -93,7 +93,7 @@ export default function RoutineDateProgress({me,item,routine,steps,canRecord=fal
   <RoutineDateCover key={scope} me={me} item={item} date={date} cover={cover} verified={ready}
    canManage={canRecordAsReviewer} hasEvidence={rows.length>0||dateScheduleState==="recorded"} skipped={dateScheduleState==="skipped"} onChanged={()=>{setVerified("");setReload(n=>n+1);}} />
   {ready && <>
-   <p className="small">{dateScheduleState==="skipped"?"This occurrence was explicitly skipped. No progress or outcome is implied.":(rows.length?labels[rows[0].status]:"No progress recorded for this date.")+" · When this date is finished, record the completed work separately."}</p>
+   <p className="small">{dateScheduleState==="skipped"?"This occurrence was explicitly skipped. No progress or outcome is implied.":(rows.length?labels[rows[0].status]:"No progress recorded for this date.")+" · When this date is finished, send its completed outcome for independent review below. The repeating responsibility stays active."}</p>
    {permitted && <form className="s2-routine-review-form" onSubmit={save}>
     <fieldset disabled={busy} style={{border:0,padding:0,margin:0,minWidth:0,display:"grid",gap:8}}><legend>Checklist for {date}</legend>
      {steps.length?steps.map(step=><label key={step.id} style={{display:"flex",gap:8,alignItems:"start"}}>
@@ -105,13 +105,13 @@ export default function RoutineDateProgress({me,item,routine,steps,canRecord=fal
     </select></label>
     <label>Progress note<textarea className="field" rows={2} maxLength={2500} value={note} disabled={busy} onChange={event=>setNote(event.target.value)} /></label>
     <label>Evidence links, one per line<textarea className="field" rows={2} value={links} disabled={busy} onChange={event=>setLinks(event.target.value)} /></label>
-    {status==="ready_for_review" && <p className="small">Saving this update does not approve or close the work. The reviewer still needs to check it.</p>}
+    {status==="ready_for_review" && <p className="small">Saving this progress update does not send a completed routine for review. When this date is finished, use “Send completed date for review” below.</p>}
     {writeError && <p role="alert">{writeError}</p>}
     <button className="btn btn-sm" disabled={busy || Boolean(writeError) || status==="waiting_on" && note.trim().length<3 || status==="ready_for_review" && done.length!==steps.length}>
      {busy?"Saving date progress…":"Save date progress"}
     </button>
    </form>}
-   {permitted&&onRecordOccurrence&&dateScheduleState!=="recorded"&&date<=ghanaCalendarDate()&&<button type="button" className="btn" onClick={()=>onRecordOccurrence(date)}>Record completed work</button>}
+   {permitted&&onRecordOccurrence&&dateScheduleState!=="recorded"&&date<=ghanaCalendarDate()&&<button type="button" className="btn" onClick={()=>onRecordOccurrence(date)}>Send completed date for review</button>}
    {rows[0] && <OperationalFileList key={rows[0].id} contextType="routine_date_progress" contextId={rows[0].id}
     relation="routine_evidence" title={"Evidence files for "+date} emptyText="No files attached to this update."
     canUpload={permitted && rows[0].actor_id===me.id && !busy && !writeError} />}

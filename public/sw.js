@@ -1,5 +1,5 @@
 /* CEAC security-first service worker. Business/API data is never cached. */
-const VERSION = "ceac-shell-v4-original-phone";
+const VERSION = "ceac-shell-v5-auth-routine-phone-20261204";
 const SHELL_CACHE = `${VERSION}-static`;
 const DOCUMENT_CACHE = `${VERSION}-documents`;
 const OFFLINE_URL = "/offline.html";

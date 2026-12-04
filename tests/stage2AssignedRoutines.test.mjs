@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { mergeWorkReviewQueues } from "../src/lib/workReviewQueues.js";
 
 const source = (path) => readFileSync(path,"utf8");
 
@@ -63,4 +64,44 @@ test("P4 confirmed schedule reads refresh when the person or organisation change
   const manager=source("src/components/ManagerRoutineOccurrences.jsx");
   assert.match(assigned,/\[me\.id,me\.org_id,today\]/);
   assert.match(manager,/\[unitKey, today, me\.id, me\.org_id\]/);
+});
+
+
+test("staff sends a completed routine date to the responsible human reviewer, not the master task flow", () => {
+  const item=source("src/screens/Item.jsx");
+  const progress=source("src/components/RoutineDateProgress.jsx");
+  const manager=source("src/screens/ManagerWork.jsx");
+  const migration=source("supabase/migrations/20261204075200_routine_review_queue.sql");
+  assert.match(progress,/Send completed date for review/);
+  assert.match(progress,/does not send a completed routine for review/);
+  assert.match(item,/Send completed routine for review/);
+  assert.match(item,/record_routine_occurrence/);
+  assert.match(item,/Send this date for review/);
+  assert.match(manager,/supabase\.rpc\("my_routine_review_queue"\)/);
+  assert.match(manager,/pendingReviews\.map\(row=>/);
+  assert.match(manager,/openItem\(row\.work_item_id, row\.routine_date \|\| undefined\)/);
+  assert.match(migration,/SECURITY INVOKER/);
+  assert.match(migration,/public\.app_can_review_routine_work\(work\.id\)/);
+  assert.match(migration,/occurrence\.recorded_by IS DISTINCT FROM auth\.uid\(\)/);
+  assert.match(migration,/NOT EXISTS \([\s\S]*?public\.routine_occurrence_reviews/);
+  assert.match(migration,/REVOKE ALL ON FUNCTION public\.my_routine_review_queue\(\) FROM PUBLIC, anon/);
+  assert.match(migration,/GRANT EXECUTE ON FUNCTION public\.my_routine_review_queue\(\) TO authenticated/);
+  assert.doesNotMatch(migration,/SECURITY DEFINER/);
+});
+
+
+test("Manager, HR and Executive use the same real-authority routine review queue", () => {
+  for (const path of ["src/screens/ManagerWork.jsx","src/screens/AdminWork.jsx","src/screens/ExecutiveWork.jsx"]) {
+    const screen=source(path);
+    assert.match(screen,/supabase\.rpc\("my_routine_review_queue"\)/);
+    assert.match(screen,/mergeWorkReviewQueues\(/);
+    assert.match(screen,/row\.routine_date \|\| undefined/);
+    assert.match(screen,/For review/);
+  }
+  const reviews=mergeWorkReviewQueues(
+    [{action_kind:"review_required",submission_id:"task1",action_at:"2026-12-03T08:00:00Z"}],
+    [{occurrence_id:"date1",work_item_id:"routine1",work_title:"Report",occurred_on:"2026-12-02",submitted_at:"2026-12-02T18:00:00Z"}]
+  );
+  assert.deepEqual(reviews.map(row=>row.submission_id),["date1","task1"]);
+  assert.equal(reviews[0].routine_date,"2026-12-02");
 });
