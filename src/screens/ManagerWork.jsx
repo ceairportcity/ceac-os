@@ -3,6 +3,7 @@ import WorkOversightWorkspace from "../components/WorkOversight";
 import { useEffect, useMemo, useRef, useState } from "react";
 import ManagerRoutineOccurrences from "../components/ManagerRoutineOccurrences";
 import { supabase } from "../lib/supabase";
+import { mergeWorkReviewQueues } from "../lib/workReviewQueues";
 import SelfWorkComposer from "../components/SelfWorkComposer";
 import WorkRegisterLayout from "../components/WorkRegisterInspector";
 import ResponsibilityRegister from "../components/ResponsibilityRegister";
@@ -88,15 +89,7 @@ export default function ManagerWork({ me, openItem, goAssign, openWeeklyPlan }) 
   }
 
 
-  const pendingReviews = useMemo(() => [
-    ...reviews,
-    ...routineReviews.map(row => ({
-      action_kind: "routine_review_required", submission_id: row.occurrence_id,
-      work_item_id: row.work_item_id, work_title: row.work_title,
-      assignee_name: row.assignee_name, unit_name: row.unit_name,
-      action_at: row.submitted_at, routine_date: row.occurred_on,
-    })),
-  ].sort((left, right) => new Date(left.action_at) - new Date(right.action_at)), [reviews, routineReviews]);
+  const pendingReviews = useMemo(() => mergeWorkReviewQueues(reviews, routineReviews), [reviews, routineReviews]);
 
   const activeGiven = useMemo(() => given.filter((item) => !COMPLETE.has(item.status)), [given]);
   const activeTeam = useMemo(() => team.filter((item) => !COMPLETE.has(item.status)), [team]);
