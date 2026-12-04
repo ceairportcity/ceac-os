@@ -174,7 +174,7 @@ function ItemDetail({ id, me, session, isManager = false, initialRoutineDate=nul
         .select("id,occurred_on,value,note,recorded_by,created_at")
         .eq("operation_id", routineResult.data.id)
         .order("occurred_on", { ascending: false })
-        .limit(12);
+        .limit(100);
       if (occurrenceResult.error) { setErr(`Routine history: ${occurrenceResult.error.message}`); return; }
       setRoutineOccurrences(occurrenceResult.data || []);
     } else {
@@ -463,6 +463,7 @@ function ItemDetail({ id, me, session, isManager = false, initialRoutineDate=nul
       const { error } = await supabase.rpc("record_routine_occurrence", details);
       if (error) throw error;
       setSheet(null); setRoutineValue(""); setNote(""); await load();
+      setSaveResult(`Completed routine for ${routineDate} sent for review. The repeating responsibility remains active.`);
     } catch (e) { setErr(e.message || "The routine occurrence could not be recorded."); }
     finally { setBusy(false); }
   }
@@ -963,13 +964,13 @@ function ItemDetail({ id, me, session, isManager = false, initialRoutineDate=nul
 
       {sheet === "routine-record" && (
         <Sheet onClose={() => !busy && setSheet(null)}>
-          <div className="h2">Record routine occurrence</div>
-          <p className="screen-note">This creates a separate historical occurrence. Earlier occurrences are never rewritten.</p>
+          <div className="h2">Send completed routine for review</div>
+          <p className="screen-note">This records the completed work for this date and places it in the authorised reviewer’s queue. The recurring responsibility stays active; earlier dates are never rewritten. For unfinished work, save an update on the date instead.</p>
           <label className="small">Date<input className="field" type="date" value={routineDate} onChange={(e) => setRoutineDate(e.target.value)} /></label>
           {routine?.records_value && <input className="field" inputMode="decimal" placeholder={routine.value_label || "Value"} value={routineValue} onChange={(e) => setRoutineValue(e.target.value)} />}
           <AssistiveTextarea className="field" rows={2} placeholder="Note (optional)" value={note} onChange={(e) => setNote(e.target.value)} />
           <button className="btn" style={{ marginTop: 14 }} onClick={recordRoutineOccurrence}
-            disabled={busy || !routineDate || (routine?.records_value && !routineValue.trim())}>{busy ? "Recording..." : "Record occurrence"}</button>
+            disabled={busy || !routineDate || (routine?.records_value && !routineValue.trim())}>{busy ? "Sending..." : "Send this date for review"}</button>
         </Sheet>)}
 
       {sheet === "routine-schedule" && (
