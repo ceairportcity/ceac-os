@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import {phonePresentationMetrics,needsPhoneViewportRepair,phoneResponsiveMediaWidth} from "../src/lib/phonePresentation.js";
 
 test("installed iPhone stays in handset presentation even with a 980px layout viewport", () => {
@@ -77,4 +78,15 @@ test("pinch zoom cannot change the app frame or its responsive composition", () 
   assert.deepEqual(phonePresentationMetrics(zoomed),{phone:true,width:390});
   assert.equal(phoneResponsiveMediaWidth(zoomed),390);
   assert.equal(needsPhoneViewportRepair(zoomed),false);
+});
+
+
+test("installed phone receives a new service worker and a safe update prompt", () => {
+  const worker=readFileSync("public/sw.js","utf8");
+  const registration=readFileSync("src/resilience/registerServiceWorker.js","utf8");
+  const status=readFileSync("src/resilience/PwaStatus.jsx","utf8");
+  assert.match(worker,/ceac-shell-v5-auth-routine-phone-20261204/);
+  assert.match(registration,/registration\.update\(\)/);
+  assert.match(status,/SKIP_WAITING/);
+  assert.match(status,/controllerchange/);
 });
