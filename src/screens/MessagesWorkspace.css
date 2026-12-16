@@ -86,3 +86,72 @@
 .memo-reply-composer{grid-area:3/1;display:grid;gap:8px;padding:12px 0;border-top:1px solid var(--c664);background:var(--c1)}
 .memo-reply-controls{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
 .memo-reply-controls .btn{width:auto}.memo-thread-files{min-width:0}
+
+/* Reading takes priority over the optional correspondence inspector. */
+.msg-workspace .msg-sections{gap:4px;padding:6px 14px}
+.msg-sections button,.memo-filters button,.memo-filters select,.memo-directory>header button,.thread-tools button,.memo-forward,.msg-workspace .btn{border-radius:9px}
+.msg-sections button[aria-current],.memo-filters button[aria-current],.thread-tools button[aria-pressed=true]{background:var(--c645);border-color:transparent;color:var(--c642)}
+.msg-sections button{padding:8px 16px}
+.msg-workspace .msg-search{border-radius:10px}
+.msg-workspace .memo-filters{gap:3px;padding:0 10px 8px;align-items:center}
+.memo-filters button{padding:7px}
+.memo-filters select{min-width:0;flex:1;padding:6px 2px;background:var(--c1);color:inherit;border:1px solid var(--c639);font:inherit}
+.memo-directory>header button,.thread-tools,.thread-tools button,.memo-forward{display:flex;align-items:center;gap:6px}
+.memo-directory>header button{padding:8px 10px}
+.msg-workspace :is(.memo-row,.msg-row){width:calc(100% - 16px);margin:2px 8px;border-radius:12px;padding:14px 10px;overflow-wrap:anywhere}
+.msg-workspace :is(.memo-row,.msg-row):hover{background:var(--c645)}
+.msg-workspace .memo-row{position:relative;padding-left:55px;gap:4px}
+.memo-row i,.msg-workspace .msg-icon,.msg-workspace .msg-avatar{border-radius:50%;background:var(--c660);color:var(--c655)}
+.memo-row i{position:absolute;left:9px;top:16px;width:36px;line-height:36px;font-style:normal;text-align:center;font-weight:650}
+.memo-row>span{align-items:center;justify-content:flex-start}
+.memo-row time{margin-left:auto;white-space:nowrap}
+.memo-row b,.msg-copy strong,.memo-thread-entry-heading strong{font-size:15px}
+.memo-row>strong{font-size:14px;font-weight:550}
+.memo-row .memo-preview{font-size:13px;line-height:1.45;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.memo-row .memo-preview:empty,.memo-thread-details[hidden]{display:none}
+.memo-reader>header{flex-wrap:wrap;align-items:center;gap:8px}
+.memo-reader>header h2{font-size:clamp(18px,2vw,23px);line-height:1.28;letter-spacing:-.02em;overflow-wrap:anywhere;min-width:min(240px,85%)}
+.thread-tools{margin-left:auto;flex-wrap:wrap}
+.thread-tools button,.memo-forward{padding:7px;color:var(--c642)}
+.thread-tools .memo-status{margin:0;border-radius:6px;white-space:normal}
+.memo-thread-timeline{max-width:740px;margin:auto}
+.memo-thread-entry-heading{flex-wrap:wrap;gap:4px 10px}
+.memo-thread-entry-content{min-width:0}
+.memo-body{font-size:16px;line-height:1.58;margin:14px 0}
+.memo-body p:empty{display:none}
+.memo-body p{margin:10px 0}
+.memo-document .memo-thread-entry{border-bottom:1px solid var(--c639);padding-block:20px}
+.memo-reply-composer textarea{font-size:16px;border-radius:12px;resize:vertical}
+.msg-workspace .memo-reply-composer{gap:5px;padding:8px 0}
+.room-feed .room-message>p{font-size:16px;line-height:1.5;width:fit-content;max-width:92%;padding:10px 14px;border-radius:17px 17px 17px 4px;background:var(--c660);color:var(--c640)}
+.room-feed .room-message.mine{text-align:right;padding:14px 4px 14px 24px}
+.room-feed .mine>.msg-avatar{display:none}
+.room-feed .mine>:is(.room-message-meta,div:last-child){justify-content:flex-end}
+.room-feed .room-message.mine>p{margin-left:auto;text-align:left;background:#145bd2;color:white;border-radius:17px 17px 4px 17px}
+.msg-workspace .room-composer textarea{font-size:16px;border-radius:12px}
+.msg-workspace .room-scope-strip{flex-wrap:wrap;overflow:visible;max-height:90px;overflow-y:auto}
+@media(min-width:761px){
+ .msg-workspace :is(.memo-layout,.msg-layout){grid-template-columns:clamp(280px,32%,390px) minmax(0,1fr)}
+ .memo-reader[data-reading]:has(.memo-thread-details[hidden]){grid-template-columns:minmax(0,1fr)}
+}
+@media(max-width:1100px){
+ .memo-layout.has-selection .memo-reader[data-reading]{display:flex;flex-direction:column}
+ .memo-reader>header,.memo-reply-composer,.memo-thread-details,.memo-project{flex:none}
+ .memo-document{order:1;overflow:visible;flex:none}
+ .memo-reply-composer{order:2}
+ .memo-thread-details{order:3;overflow:visible}
+ .memo-project{order:4}
+ .memo-reader[data-reading]:has(.memo-thread-details[hidden]) .memo-document{flex:1;min-height:140px;overflow:auto}
+ .memo-document .memo-thread-entry{padding-left:0}
+ .memo-document .memo-thread-entry-heading{padding-left:44px;min-height:38px}
+ .msg-workspace .msg-head{padding:10px 12px}
+ .msg-head>div{gap:10px;flex-wrap:wrap}
+}
+@media(max-width:760px){
+ .msg-workspace .memo-reader{padding:0 12px 8px}
+ .msg-workspace .memo-reader>header{padding:10px 0}
+ .msg-head>div{justify-content:space-between;width:100%;gap:4px}
+ .msg-workspace .msg-head{gap:4px}
+ .memo-reader .thread-tools .memo-status{margin:0}
+ .msg-workspace .msg-sections{padding:4px 8px}
+}

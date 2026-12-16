@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { Search, MessageSquare, FileText, PenSquare, Bell } from "lucide-react";
+import { useMessageMarks } from "./messageTools";
+import { Pin, Search, MessageSquare, FileText, PenSquare } from "lucide-react";
 import { supabase } from "../lib/supabase";
 import Room from "./Room";
 import Memos from "./Memos";
@@ -14,6 +15,9 @@ export default function Inbox({ me, openRoom, openItem,openWeeklyPlan, openProje
   const [actions,setActions] = useState([]), [actionsOpen,setActionsOpen] = useState(false);
   const [query,setQuery] = useState(""), [error,setError] = useState(""), [loading,setLoading] = useState(true);
   const [reload,setReload] = useState(0), [composeMemo,setComposeMemo] = useState(0);
+  const [pinned,togglePin]=useMessageMarks(me,"pins");
+  const [roomFilter,setRoomFilter]=useState("All");
+  const [forward,setForward]=useState(null);
   const notifications=notificationCounts;
   const [loadedScope,setLoadedScope] = useState("");
   const scope = `${me.org_id}:${me.id}`;
@@ -81,12 +85,14 @@ export default function Inbox({ me, openRoom, openItem,openWeeklyPlan, openProje
     viewport.addEventListener("resize",fit);viewport.addEventListener("scroll",fit);fit();
     return()=>{viewport.removeEventListener("resize",fit);viewport.removeEventListener("scroll",fit);};
   },[]);
-  const visibleRooms = verified ? rooms.filter(room => `${room.name || ""} ${room.last_body || ""}`.toLowerCase().includes(query.toLowerCase())) : [];
+  const visibleRooms = verified ? rooms.filter(room => `${room.name || ""} ${room.last_body || ""}`.toLowerCase().includes(query.toLowerCase()))
+    .filter(room=>roomFilter==="All"||(roomFilter==="Pinned"?pinned(room.id):Number(room.unread_count)>0))
+    .sort((a,b)=>Number(pinned(b.id))-Number(pinned(a.id))) : [];
   return <div ref={workspaceRef} className="msg-workspace" style={{"--exec-purple":"#1678c9"}}>
     <header className="msg-head"><h1>Messages</h1>
       <div><button type="button" aria-expanded={actionsOpen} onClick={()=>setActionsOpen(open=>!open)}>Work actions {verified ? actions.length : ""}</button><button type="button" onClick={openAnnouncements}>Announcements</button>
-      <button type="button" className="ceac-notification-trigger" aria-label={notifications?.count?`Updates, ${notifications.count} unread`:"Updates"} aria-pressed={section==="updates"} onClick={()=>switchSection("updates")}><Bell size={18}/>{notifications?.count>0 && <span className="ceac-notification-badge">{notifications.count>99?"99+":notifications.count}</span>}</button>
-      {section!=="memos" && <button type="button" aria-label="New Memo" onClick={()=>{setSection("memos");setComposeMemo(n=>n+1);}}><PenSquare size={19}/></button>}</div>
+      <button type="button" className="ceac-notification-trigger" aria-label={notifications?.count?`Updates, ${notifications.count} unread`:"Updates"} aria-pressed={section==="updates"} onClick={()=>switchSection("updates")}><span className="updates-label">Updates</span>{notifications?.count>0 && <span className="ceac-notification-badge">{notifications.count>99?"99+":notifications.count}</span>}</button>
+      {section!=="memos" && <button type="button" aria-label="New Memo" onClick={()=>{setSection("memos");setComposeMemo(1);}}><PenSquare size={19}/></button>}</div>
     </header>
     {actionsOpen && verified && <div className="room-picker-panel" aria-label="Work actions">
       {actions.map(action=><button type="button" key={`${action.action_kind}:${action.work_item_id}:${action.action_at}`} onClick={()=>openItem?.(action.work_item_id)}>
@@ -97,22 +103,24 @@ export default function Inbox({ me, openRoom, openItem,openWeeklyPlan, openProje
       <button type="button" aria-label="Memos" aria-current={section === "memos" ? "page" : undefined} onClick={()=>switchSection("memos")}><FileText size={16}/> Memos {notifications?.memo>0 && <span aria-hidden="true" className="ceac-notification-badge">{notifications.memo>99?"99+":notifications.memo}</span>}</button>
       <button type="button" aria-label="Rooms" aria-current={section === "rooms" ? "page" : undefined} onClick={()=>switchSection("rooms")}><MessageSquare size={16}/> Rooms {notifications?.room>0 && <span aria-hidden="true" className="ceac-notification-badge">{notifications.room>99?"99+":notifications.room}</span>}</button>
     </nav>
-    {section === "updates" ? <Notifications key={scope} me={me} notificationCounts={notificationCounts} /> : section === "memos" ? <Memos key={scope} me={me} composeRequest={composeMemo} initialMemoId={linkedMemo} openProject={openProject} openWork={openItem} openWeeklyPlan={openWeeklyPlan} startWorkFromMemo={startWorkFromMessage} leaveGuard={memoLeaveGuard} relatedWork={memoWorkContext} onRelatedWorkHandled={onMemoWorkContextHandled}/>
+    {section === "updates" ? <Notifications key={scope} me={me} notificationCounts={notificationCounts} /> : section === "memos" ? <Memos key={scope} me={me} composeRequest={composeMemo} onComposed={()=>setComposeMemo(0)} forward={forward?.scope===scope?forward:null} clearForward={()=>setForward(null)} initialMemoId={linkedMemo} openProject={openProject} openWork={openItem} openWeeklyPlan={openWeeklyPlan} startWorkFromMemo={startWorkFromMessage} leaveGuard={memoLeaveGuard} relatedWork={memoWorkContext} onRelatedWorkHandled={onMemoWorkContextHandled}/>
       : <div className={`msg-layout ${selected && verified ? "has-selection" : ""}`}>
         <aside className="msg-directory" aria-label="Rooms">
           <label className="msg-search"><Search size={16}/><input type="search" aria-label="Search Rooms" placeholder="Search rooms…" value={query} onChange={e=>setQuery(e.target.value)}/></label>
+          <nav className="memo-filters" aria-label="Room views">{["All","Unread","Pinned"].map(label=><button type="button" key={label} aria-current={roomFilter===label?"page":undefined} onClick={()=>setRoomFilter(label)}>{label}</button>)}</nav>
           {error && verified && <p role="alert">{error}<button type="button" onClick={()=>setReload(n=>n+1)}>Retry Rooms</button></p>}
           {loading && !verified && <p role="status">Loading Rooms…</p>}
           {visibleRooms.map(room=><button type="button" className={`msg-row ${selected?.id === room.id ? "selected" : ""}`} key={room.id}
             aria-current={selected?.id===room.id ? "true" : undefined} onClick={()=>setSelected(room)}>
             <span className="msg-icon" aria-hidden="true">{initials(room.name)}</span>
-            <span className="msg-copy"><strong>{room.name || "Room"}</strong><small>{room.last_body ? room.last_author && !/^CEAC member$/i.test(room.last_author) ? `${room.last_author}: ${room.last_body}` : room.last_body : "No messages yet"}</small></span>
+            <span className="msg-copy"><strong>{pinned(room.id)&&<Pin size={13}/>} {room.name || "Room"}</strong><small>{room.last_body ? room.last_author && !/^CEAC member$/i.test(room.last_author) ? `${room.last_author}: ${room.last_body}` : room.last_body : "No messages yet"}</small></span>
             <span className="msg-meta"><time>{messageTimestamp(room.last_at)}</time>{Number(room.unread_count)>0 && <b aria-label={`${room.unread_count} unread messages`}>{room.unread_count}</b>}</span>
           </button>)}
           {!loading && !error && !visibleRooms.length && <p>No Rooms match this view.</p>}
         </aside>
         <section className="msg-conversation" aria-label="Selected Room">
-          {selected && verified ? <Room key={`${scope}:${selected.id}`} me={me} embedded context={roomContext(selected)}
+          {selected && verified ? <Room key={`${scope}:${selected.id}`} me={me} embedded pinned={pinned(selected.id)} togglePin={()=>togglePin(selected.id)}
+            onForward={item=>{setForward({...item,scope});setSelected(null);setSection("memos");}} context={roomContext(selected)}
             back={()=>{setSelected(null);setReload(n=>n+1);}} openItem={openItem} openProject={openProject} scheduleMeeting={scheduleMeeting}
             openAnnouncements={openAnnouncements} startWorkFromMessage={startWorkFromMessage}
             onRoomChange={openRoom} onMessagesChanged={()=>setReload(n=>n+1)}/>

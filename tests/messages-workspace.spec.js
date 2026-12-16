@@ -106,7 +106,7 @@ for(const width of [1440,1024,900,320])test(`Memo reader keeps document and auth
  expect(actions.x).toBeGreaterThanOrEqual(details.x);
  expect(actions.y).toBeGreaterThanOrEqual(details.y);
  expect(actions.x+actions.width).toBeLessThanOrEqual(details.x+details.width+1);
- if(width>=900){
+ if(width>1100){
   await expect(page.locator('.memo-reader[data-reading]')).toHaveCSS('display','grid');
   expect(details.x).toBeGreaterThanOrEqual(document.x+document.width-1);
   expect(details.width).toBeLessThanOrEqual(260);
@@ -154,3 +154,37 @@ test('Memo missing recipient or text yields visible guidance and never sends',as
  await page.getByLabel('Message',{exact:true}).fill('Please review the evidence.');
  await expect(page.getByRole('alert').filter({hasText:'Choose at least one recipient.'})).toHaveCount(0);
 });
+
+for(const source of ["memo","room"])test("Forward one "+source+" message with fresh recipients and no decision",async({page})=>{
+ const writes=await mock(page);
+ await page.goto('/tests/fixtures/messages-workspace.html');
+ if(source==="room"){
+   await page.getByRole("button",{name:"Rooms",exact:true}).click();
+   await page.getByRole("button",{name:/IT & Systems/}).click();
+   await page.locator('.room-message').filter({hasText:"Please review the latest proposal."}).getByRole("button",{name:"Forward"}).click();
+ }else{
+   await page.getByRole("button",{name:/Media Team Digital Transformation Initiative/}).click();
+   await expect(page.locator('.memo-thread-details')).toBeHidden();
+   await page.getByRole("button",{name:"Details",exact:true}).click();
+   await expect(page.locator('.memo-thread-details')).toBeVisible();
+   await page.getByRole("button",{name:"Forward",exact:true}).click();
+ }
+ await expect(page.getByLabel("Subject",{exact:true})).toHaveValue(/^Fwd: /);
+ const message=await page.getByRole("textbox",{name:"Message",exact:true}).inputValue();
+ expect(message).toContain(source==="room"?"Please review the latest proposal.":"Digital transformation proposal");
+ expect(message).not.toContain("I will share the supporting documents.");
+ await expect(page.getByLabel("Decision required",{exact:true})).not.toBeChecked();
+ await page.getByRole("button",{name:"Send Memo",exact:true}).click();
+ await expect(page.getByText("Choose at least one recipient.")).toBeVisible();
+ expect(writes.filter(w=>["save_memo_draft","send_memo","respond_to_memo"].includes(w.name))).toHaveLength(0);
+ await page.getByLabel("To",{exact:true}).fill("Pastor");
+ await page.getByRole("button",{name:/Group Pastor Group Pastor/}).click();
+ await page.getByRole("button",{name:"Send Memo",exact:true}).click();
+ await expect.poll(()=>writes.filter(w=>w.name==="send_memo").length).toBe(1);
+ const saved=writes.find(w=>w.name==="save_memo_draft").body;
+ expect(saved.p_id).not.toBe("memo");
+ expect(saved.p_to).toEqual(["pastor"]);
+ expect(saved.p_cc).toEqual([]);
+ expect(saved.p_decision_required).toBe(false);
+});
+

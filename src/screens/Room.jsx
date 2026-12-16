@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useReducedMotion } from "motion/react";
 import { supabase } from "../lib/supabase";
 import { memoPersonIdentity } from "../lib/memos";
-import { Info, Trash2, Paperclip } from "lucide-react";
+import { Pin, Info, Trash2, Paperclip } from "lucide-react";
 import "./MessagesWorkspace.css";
 import { OperationalMediaList } from "../components/OperationalFiles";
 import { listOperationalFilesForContexts, uploadOperationalFileWithRetry, validateOperationalFile, OPERATIONAL_FILE_ACCEPT } from "../lib/operationalFiles";
@@ -46,6 +46,7 @@ function uniqueById(rows) {
 export default function Room({
   me,
   embedded = false,
+  onForward, pinned, togglePin,
   onMessagesChanged,
   context,
   back,
@@ -677,7 +678,9 @@ export default function Room({
       <div className="room-head-copy">
         <span>{roomLabel(room)}</span>
         <h1>{roomTitle(room)}</h1>
+
       </div>
+      {togglePin && <button type="button" aria-label={pinned?"Unpin room":"Pin room"} aria-pressed={pinned} onClick={togglePin}><Pin size={17} fill={pinned?"currentColor":"none"}/></button>}
       <span className="room-live-status" role="status" data-state={realtimeStatus}>
         <span className="room-live-dot" aria-hidden="true" />
         {realtimeStatus === "connected" ? "Live updates" : realtimeStatus === "connecting" ? "Connecting" : "Updates offline"}
@@ -754,6 +757,11 @@ export default function Room({
             </div>}
             <div style={{ display:"flex", gap:8, flexWrap:"wrap" }}>
               <button className="room-reply-action" onClick={() => setReplyTo(message)}>Reply</button>
+              {onForward && message.body && message.body!=="Attachment" && <button type="button" className="room-reply-action"
+                disabled={Boolean(body.trim() || pendingFiles.length || replyTo || sending)}
+                title={body.trim() || pendingFiles.length || replyTo?"Finish your current Room message first":"Forward as a new Memo"}
+                onClick={()=>onForward({author:mine?me.full_name:message.profiles?.full_name,at:message.created_at,
+                  subject:roomTitle(room),body:message.body,files:message.operational_files||[]})}>Forward</button>}
               {mine && <button className="room-reply-action" disabled={Boolean(removing)} onClick={() => removeMessage(message)}><Trash2 size={13} aria-hidden="true" /> {removing === message.id ? "Deleting…" : "Delete"}</button>}
               {startWorkFromMessage && !(message.room_message_refs || []).some((ref) => ref.object_type === "work_item") &&
                 <button className="room-reply-action" onClick={() => startWorkFromMessage({

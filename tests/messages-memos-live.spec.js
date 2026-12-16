@@ -46,7 +46,7 @@ test('real Staff Memo preserves draft/private bytes, Cc clarification and Group 
   await page.getByRole('button',{name:'Save Draft',exact:true}).click();
   await expect(page.getByText('Draft saved.',{exact:true})).toBeVisible();
   await page.getByRole('button',{name:'Back to Memos',exact:true}).click();
-  await page.getByRole('button',{name:'Drafts',exact:true}).click();
+  await page.getByLabel('More memo views').selectOption('drafts');
   await page.getByRole('button',{name:new RegExp(subject)}).click();
   await page.getByRole('button',{name:'Continue draft',exact:true}).click();
   await expect(page.getByLabel('Subject',{exact:true})).toHaveValue(subject);

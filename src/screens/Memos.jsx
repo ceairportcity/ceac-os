@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, Search, Paperclip, Plus, X } from "lucide-react";
+import { useMessageMarks } from "./messageTools";
+import { ArrowLeft, Search, Paperclip, SquarePen, Flag, Archive, Forward, Info, X } from "lucide-react";
 import { supabase } from "../lib/supabase";
 import { PendingFilePicker, OperationalMediaList } from "../components/OperationalFiles";
-import { listOperationalFiles, uploadOperationalFileWithRetry } from "../lib/operationalFiles";
+import { signedOperationalDownloadUrl, validateOperationalFile, listOperationalFiles, uploadOperationalFileWithRetry } from "../lib/operationalFiles";
 import { humanError } from "../lib/productLanguage";
 import { readLocalMemoDraft, saveLocalMemoDraft, clearLocalMemoDraft } from "../lib/memoLocalDrafts";
 import { MEMO_STATUS_LABELS, eligibleMemoDecisionMakers, initials, memoInView, messageTimestamp, memoCurrentSubject, memoConversationGroups, memoCorrespondentIds, memoPersonIdentity } from "../lib/memos";
@@ -34,8 +35,13 @@ function RecipientPicker({label,people,value,onChange,excluded,disabled,invalid=
     {query && !disabled && <div className="memo-matches">{matches.slice(0,12).map(p=><button type="button" key={p.id} onClick={()=>{onChange([...value,p.id]);setQuery("");}}><strong>{p.full_name}</strong><small>{p.job_title || "CEAC colleague"}</small></button>)}{!matches.length && <p>No matching colleagues.</p>}</div>}
   </div>;
 }
-export default function Memos({me,composeRequest,initialMemoId,openProject,openWork,openWeeklyPlan,startWorkFromMemo,leaveGuard,relatedWork,onRelatedWorkHandled}) {
+export default function Memos({me,composeRequest,onComposed,forward,clearForward,initialMemoId,openProject,openWork,openWeeklyPlan,startWorkFromMemo,leaveGuard,relatedWork,onRelatedWorkHandled}) {
   const [rows,setRows]=useState([]),[people,setPeople]=useState([]),[units,setUnits]=useState([]),[fileVersions,setFileVersions]=useState(new Set());
+  const [flagged,toggleFlag]=useMessageMarks(me,"flagged");
+  const [archived,toggleArchive]=useMessageMarks(me,"archived");
+  const [expanded,setExpanded]=useState(null);
+  const [sourceFiles,setSourceFiles]=useState([]);
+  const [copying,setCopying]=useState(false);
   const [canCreateProject,setCanCreateProject]=useState(Boolean(me.is_admin));
   const [view,setView]=useState("all"),[query,setQuery]=useState(""),[selected,setSelected]=useState(initialMemoId || null);
   const [grouping,setGrouping]=useState("person"),[expandedGroups,setExpandedGroups]=useState({}),[pageSize,setPageSize]=useState(50);
@@ -77,7 +83,11 @@ export default function Memos({me,composeRequest,initialMemoId,openProject,openW
     });
     return()=>data.subscription.unsubscribe();
   },[me.org_id,me.id]);
-  useEffect(()=>{if(composeRequest)startNew();},[composeRequest]);
+  useEffect(()=>{
+    if(!draftReady)return;
+    if(forward){beginForward(forward);clearForward();}
+    else if(composeRequest){startNew();onComposed?.();}
+  },[composeRequest,forward,draftReady]);
   useEffect(()=>{
     if(!relatedWork || !draftReady)return;
     // Do not discard an existing saved Memo merely because the person navigated
@@ -102,7 +112,7 @@ export default function Memos({me,composeRequest,initialMemoId,openProject,openW
     (async()=>{
       try {
         const [memoResult,directoryResult,unitResult,creationResult]=await Promise.all([
-          supabase.from("memos").select("*,memo_versions!memo_versions_memo_id_fkey(id,version_no,subject,sent_at),memo_recipients(*)").order("updated_at",{ascending:false}).limit(pageSize),
+          supabase.from("memos").select("*,memo_versions!memo_versions_memo_id_fkey(id,version_no,subject,sent_at,body),memo_recipients(*),memo_exchanges(body,created_at,author_id)").order("created_at",{referencedTable:"memo_exchanges",ascending:false}).limit(1,{referencedTable:"memo_exchanges"}).order("updated_at",{ascending:false}).limit(pageSize),
           supabase.rpc("memo_recipient_directory"),supabase.from("units").select("id,name").eq("org_id",me.org_id).eq("active",true).order("name"),
           supabase.from("capabilities").select("id").eq("org_id",me.org_id).eq("profile_id",me.id).eq("capability","create_project").maybeSingle(),
         ]);
@@ -171,9 +181,35 @@ export default function Memos({me,composeRequest,initialMemoId,openProject,openW
       }catch(failure){if(current && serial===request.current){setAttachmentFilesReady(false);setDetail(null);setError(failure.message || "This memo could not be opened.");}}
     })();return()=>{current=false;};
   },[selected,reload]);
-  useEffect(()=>{setReply("");responseIntent.current=null;},[selected]);
+  useEffect(()=>{setExpanded(null);setReply("");responseIntent.current=null;},[selected]);
   useEffect(()=>{if(leaveGuard)leaveGuard.current=canLeave;return()=>{if(leaveGuard)leaveGuard.current=null;};},[dirty,pendingFiles.length,reply,leaveGuard]);
   function canLeave(){return !writing.current && (!(dirty || pendingFiles.length || reply.trim()) || window.confirm("Leave this unsaved message? Save Draft or send your reply first to keep your changes."));}
+  function beginForward(item){
+    if(!canLeave())return;
+    if(recoveredDraft?.form){
+      setNotice("Finish or discard your saved draft before forwarding.");return;
+    }
+    const body=["","","Forwarded message",item.author||"CEAC colleague",new Date(item.at).toLocaleString(),"",item.body].join("\n");
+    if(body.length>30000){setError("This message is too long to forward in one Memo.");return;}
+    editorVersion.current=null;
+    setSelected(null);setForm({...fresh(),subject:("Fwd: "+item.subject).slice(0,200),body,forwarded:true});
+    setSourceFiles(item.files||[]);setPendingFiles([]);setDraftFiles([]);setMissingUploads([]);
+    setDirty(true);setFormIssues([]);setError("");
+    setNotice("Choose who may receive this copy. Only the quoted message and files you add will be shared. Decision rights stay with the original Memo.");
+  }
+  async function copyFile(file){
+    if(writing.current)return;
+    writing.current=true;setCopying(true);setBusy(true);setError("");
+    try{
+      const response=await fetch(await signedOperationalDownloadUrl(file),{credentials:"omit"});
+      if(!response.ok)throw new Error();
+      const blob=await response.blob();
+      const copy=validateOperationalFile(new File([blob],file.filename,{type:file.mime_type||blob.type}));
+      setPendingFiles(previous=>[...previous,copy]);setDirty(true);
+      setSourceFiles(previous=>previous.filter(f=>f!==file));
+    }catch{setError("Could not copy the file. Check your access and try again.");}
+    finally{writing.current=false;setBusy(false);setCopying(false);}
+  }
   function startNew(){
     if(!canLeave())return;
     const recovered=recoveredDraft?.form;
@@ -286,7 +322,13 @@ export default function Memos({me,composeRequest,initialMemoId,openProject,openW
     try{const result=await supabase.rpc("create_project_from_memo",{p_id:detail.id,p_version_id:detail.current_version_id,p_lead_unit_id:projectUnit,p_participant_unit_ids:[],p_project_name:projectName,p_project_summary:projectSummary});if(result.error)throw result.error;setNotice("Project created. Budget and implementation authority remain separate.");setReload(n=>n+1);}
     catch(failure){setError(failure.message || "The project could not be confirmed. Retry uses the same memo.");}finally{writing.current=false;setBusy(false);}
   }
-  const visible=rows.filter(row=>memoInView(row,view,me.id)).filter(row=>{
+  const isUnread=row=>row.memo_recipients.some(r=>r.profile_id===me.id&&(!r.last_read_at||new Date(r.last_read_at)<new Date(row.updated_at)));
+  const visible=rows.filter(row=>{
+    if(view==="archived")return archived(row.id);
+    if(view==="flagged")return flagged(row.id);
+    if(view==="unread")return isUnread(row)&&row.status!=="draft";
+    return memoInView(row,view,me.id) && (view!=="all"||!archived(row.id)||isUnread(row)||row.status==="pending_decision");
+  }).filter(row=>{
     const search=[memoCurrentSubject(row),identity(row.sender_id).name,identity(row.sender_id).detail,
       ...(row.memo_recipients||[]).map(recipient=>identity(recipient.profile_id).name)].join(" ").toLowerCase();
     return search.includes(query.trim().toLowerCase());
@@ -295,11 +337,17 @@ export default function Memos({me,composeRequest,initialMemoId,openProject,openW
 
   const renderMemoRow=memo=>{
     const version=memo.memo_versions.find(v=>v.id===memo.current_version_id)||memo.memo_versions.filter(v=>v.sent_at).sort((a,b)=>b.version_no-a.version_no)[0];
-    const unseen=memo.memo_recipients.some(r=>r.profile_id===me.id&&(!r.last_read_at||new Date(r.last_read_at)<new Date(memo.updated_at)));
-    return <button className={`memo-row ${selected===memo.id?"selected":""}`} type="button" key={memo.id} onClick={()=>{setSelected(memo.id);setError("");}}>
-      <strong>{unseen && <span aria-label="Unread">● </span>}{version?.subject || "Untitled draft"}{fileVersions.has(version?.id) && <Paperclip size={13} aria-label="Has attachments"/>}</strong>
-      <small>{memo.sender_id===me.id?`To: ${memo.memo_recipients.filter(r=>r.kind==="to").map(r=>name(r.profile_id)).join(", ")}`:identity(memo.sender_id).name}</small>
-      <span><time>{messageTimestamp(memo.updated_at)}</time><b>{MEMO_STATUS_LABELS[memo.status]}</b></span>
+    const unseen=isUnread(memo);
+    const sender=memo.sender_id===me.id?"To: "+memo.memo_recipients.filter(r=>r.kind==="to").map(r=>name(r.profile_id)).join(", "):identity(memo.sender_id).name;
+    const recent=memo.memo_exchanges?.[0];
+    const preview=recent&&Date.parse(recent.created_at)>=Date.parse(version?.sent_at)?recent:version;
+    return <button className={`memo-row ${selected===memo.id?"selected":""}`} type="button" key={memo.id} onClick={()=>{if(selected!==memo.id&&canLeave()){setSelected(memo.id);setError("");}}}>
+      <i aria-hidden="true">{initials(sender.replace(/^To: /,""))}</i>
+      <span><b>{unseen && <span aria-label="Unread">● </span>}{sender}</b><time>{messageTimestamp(memo.updated_at)}</time></span>
+      <strong>{version?.subject || "Untitled draft"}</strong>
+      <small className="memo-preview">{preview?.author_id===me.id?"You: ":""}{preview?.body?.slice(0,160).replace(/\*\*/g,"")}</small>
+      <span><small>{memo.decision_maker_id===me.id&&memo.status==="pending_decision"?"Needs your decision":MEMO_STATUS_LABELS[memo.status]}</small>
+        {fileVersions.has(version?.id) && <Paperclip size={13} aria-label="Has attachments"/>}{flagged(memo.id)&&<Flag size={13}/>}</span>
     </button>;
   };
   const active=detailKey===selected?detail:null;
@@ -310,13 +358,14 @@ export default function Memos({me,composeRequest,initialMemoId,openProject,openW
   const visibleAttachments=active?active.versions.filter(v=>v.sent_at || active.sender_id===me.id).flatMap(v=>active.files[v.id] || []):[];
   const decisions=active ? eligibleMemoDecisionMakers(people,{scope:active.decision_scope,unitId:active.unit_id,to:active.memo_recipients.filter(r=>r.kind==="to").map(r=>r.profile_id),senderId:active.sender_id}):[];
   const canDecide=active?.status==="pending_decision" && active.decision_maker_id===me.id && decisions.some(p=>p.id===me.id);
+  const showDetails=expanded??(canDecide||active?.status==="draft"||active?.status==="changes_requested");
   const decisionPeople=form ? eligibleMemoDecisionMakers(people,{scope:form.scope,unitId:form.unitId,to:form.to,senderId:me.id}):[];
   const unread=rows.filter(row=>row.memo_recipients.some(r=>r.profile_id===me.id && (!r.last_read_at || new Date(r.last_read_at)<new Date(row.updated_at)))).length;
   return <section className={`memos-workspace ${form ? "is-composing" : ""}`} aria-label="Memos">
     {error && <p className="msg-error" role="alert">{error}<button type="button" disabled={busy} onClick={()=>setReload(n=>n+1)}>Try again</button> <a href="/?tab=technical-help&issue=memo">Report a problem</a></p>}
     {notice && <p className="msg-notice" role="status">{notice}</p>}
     {form ? <form noValidate className="memo-compose" onSubmit={e=>{e.preventDefault();sendWithValidation();}}>
-      <header><button type="button" aria-label="Back to Memos" disabled={busy} onClick={()=>{if(canLeave()){setForm(null);setDirty(false);setPendingFiles([]);setReload(n=>n+1);}}}><ArrowLeft size={18}/></button><div><h2>{form.revision?"Revise Memo":form.followUp?"Continue subject":"New Memo"}</h2><small>{form.followUp?"New dated record · review recipients before sending":"Formal communication · visible only to selected participants"}</small></div><button type="button" disabled={busy} onClick={()=>persist(false)}>Save Draft</button><button className="btn" type="submit" disabled={busy} aria-busy={busy}>{busy?sendStage:"Send Memo"}</button></header>
+      <header><button type="button" aria-label="Back to Memos" disabled={busy} onClick={()=>{if(canLeave()){setForm(null);setDirty(false);setPendingFiles([]);setReload(n=>n+1);}}}><ArrowLeft size={18}/></button><div><h2>{form.forwarded?"Forward message":form.revision?"Revise Memo":form.followUp?"Continue subject":"New Memo"}</h2><small>{form.followUp?"New dated record · review recipients before sending":"Formal communication · visible only to selected participants"}</small></div><button type="button" disabled={busy} onClick={()=>persist(false)}>Save Draft</button><button className="btn" type="submit" disabled={busy} aria-busy={busy}>{busy?sendStage:"Send Memo"}</button></header>
       {formIssues.length>0 && <div className="memo-validation-summary" role="alert">
         <strong>Complete these details before sending</strong>
         <ul>{formIssues.map(issue=><li key={issue.key}>{issue.message}</li>)}</ul>
@@ -335,6 +384,7 @@ export default function Memos({me,composeRequest,initialMemoId,openProject,openW
         </div>}
         <div className="memo-format" role="toolbar" aria-label="Message formatting"><button type="button" onClick={()=>format("**")}>Bold</button><button type="button" onClick={()=>format("_")}>Italic</button><button type="button" onClick={()=>format("\n• ","")}>List</button></div>
         <label className="memo-writing">Message<textarea ref={textarea} aria-invalid={formIssues.some(x=>x.key==="body")} required maxLength={30000} rows={12} value={form.body} onChange={e=>change("body",e.target.value)} placeholder="Write your memo…"/></label>
+        {form.forwarded && sourceFiles.map((file,index)=><button type="button" key={index} disabled={busy} onClick={()=>copyFile(file)}>{copying?"Preparing file…":"Include attachment · "+file.filename}</button>)}
         <PendingFilePicker files={pendingFiles} onChange={files=>{
           setPendingFiles(files);
           setMissingUploads(previous=>previous.filter(name=>!files.some(file=>file.name===name)));
@@ -350,14 +400,15 @@ export default function Memos({me,composeRequest,initialMemoId,openProject,openW
         <p className="memo-policy">Proposal approval does not authorise expenditure or project execution. Use the existing Finance, HR and Work processes for their respective approvals.</p>
       </fieldset>
     </form> : <div className={`memo-layout ${selected?"has-selection":""}`}>
-      <aside className="memo-directory"><header><h2>Memos {unread>0 && <small>{unread} unread</small>}</h2><button type="button" onClick={startNew} aria-label="New Memo"><Plus size={18}/></button></header>
+      <aside className="memo-directory"><header><h2>Memos {unread>0 && <small>{unread} unread</small>}</h2><button type="button" onClick={startNew} aria-label="New Memo"><SquarePen size={16}/> New memo</button></header>
         {recoveredDraft?.form && <div className="memo-recovery-banner" role="status">
           <strong>Unfinished Memo saved on this device</strong>
           <button type="button" onClick={startNew}>Continue writing</button>
           <button type="button" onClick={discardRecoveredDraft}>Discard this copy</button>
         </div>}
         <label className="msg-search"><Search size={16}/><input type="search" aria-label="Search Memos" placeholder="Find people or subjects…" value={query} onChange={e=>setQuery(e.target.value)}/></label>
-        <nav className="memo-filters" aria-label="Memo views">{[["all","All"],["received","Received"],["sent","Sent"],["drafts","Drafts"],["awaiting","Awaiting Decision"],["completed","Completed / Closed"]].map(([key,label])=><button type="button" key={key} aria-current={view===key?"page":undefined} onClick={()=>setView(key)}>{label}</button>)}</nav>
+        <nav className="memo-filters" aria-label="Memo views">{[["all","All"],["unread","Unread"],["flagged","Flagged"]].map(([key,label])=><button type="button" key={key} aria-current={view===key?"page":undefined} onClick={()=>setView(key)}>{label}</button>)}
+          <select aria-label="More memo views" value={["all","unread","flagged"].includes(view)?"":view} onChange={e=>setView(e.target.value)}><option value="" disabled>More</option>{[["archived","Archived"],["received","Received"],["sent","Sent"],["drafts","Drafts"],["awaiting","Awaiting Decision"],["completed","Completed / Closed"]].map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></nav>
         {loading && <p role="status">Loading Memos…</p>}
         {!loading && !error && !visible.length && <p>No Memos in this view.</p>}
         <div className="memo-conversation-list" aria-label="Memo conversations">{[...visible].sort((a,b)=>Date.parse(b.updated_at)-Date.parse(a.updated_at)).map(renderMemoRow)}</div>
@@ -367,11 +418,14 @@ export default function Memos({me,composeRequest,initialMemoId,openProject,openW
         {selected && !active && !error && <p role="status">Opening Memo…</p>}
         {!selected && <div className="msg-empty"><h2>Your correspondence</h2><p>Read a Memo or create one to share a proposal, recommendation or document.</p></div>}
         {active && <>
-          <header><button type="button" aria-label="Back to Memo list" onClick={()=>setSelected(null)}><ArrowLeft size={18}/></button><h2>{active.versions.filter(v=>v.sent_at).at(-1)?.subject || active.versions.at(-1)?.subject || "Untitled draft"}</h2><span className="memo-status">{MEMO_STATUS_LABELS[active.status]}</span>
+          <header><button type="button" aria-label="Back to Memo list" onClick={()=>{if(canLeave())setSelected(null);}}><ArrowLeft size={18}/></button><h2>{active.versions.filter(v=>v.sent_at).at(-1)?.subject || active.versions.at(-1)?.subject || "Untitled draft"}</h2><div className="thread-tools"><span className="memo-status">{MEMO_STATUS_LABELS[active.status]}</span>
+            <button type="button" aria-label="Flag memo on this device" aria-pressed={flagged(active.id)} onClick={()=>toggleFlag(active.id)}><Flag size={17}/></button>
+            {active.status!=="draft"&&active.status!=="pending_decision"&&<button type="button" aria-label={archived(active.id)?"Restore from archive":"Archive on this device"} aria-pressed={archived(active.id)} onClick={()=>toggleArchive(active.id)}><Archive size={17}/></button>}
+            <button type="button" aria-expanded={showDetails} onClick={()=>{setExpanded(!showDetails);if(!showDetails)requestAnimationFrame(()=>document.querySelector(".memo-thread-details")?.scrollIntoView({block:"nearest"}));}}><Info size={17}/> Details</button></div>
 </header>
-          <div className="memo-document">
+          <div className="memo-document" key={active.id}>
             {attachmentError && <p className="msg-error" role="alert">{attachmentError} <button type="button" onClick={()=>setReload(n=>n+1)}>Retry attachments</button></p>}
-            <div className="room-context-note memo-thread-intro"><strong>Conversation</strong><small>{timeline.length} entries · chronological history</small></div>
+            <div className="room-context-note memo-thread-intro"><strong>Conversation</strong><small>{timeline.length} {timeline.length===1?"message":"messages"} · oldest first</small></div>
             <div className="memo-thread-timeline" aria-label="Memo conversation timeline">
               {timeline.map(entry=><section className="room-message memo-thread-entry" key={entry.type+":"+entry.id}>
                 <span className="msg-avatar memo-thread-avatar" aria-hidden="true">{initials(name(entry.author))}</span>
@@ -379,12 +433,13 @@ export default function Memos({me,composeRequest,initialMemoId,openProject,openW
                   <div className="room-message-meta memo-thread-entry-heading"><strong>{name(entry.author)}</strong><span>{entry.title}</span><time>{messageTimestamp(entry.at)}</time></div>
                   {identity(entry.author).detail && <small>{identity(entry.author).detail}</small>}
                   <MemoBody body={entry.body || ""} openWork={openWork} openWeeklyPlan={openWeeklyPlan}/>
+                  {entry.body && entry.title!=="Unsent draft" && <button type="button" className="memo-forward" disabled={busy||!draftReady} onClick={()=>beginForward({author:name(entry.author),at:entry.at,body:entry.body,subject:memoCurrentSubject(active),files:entry.files})}><Forward size={15}/> Forward</button>}
                   {entry.files.length>0 && <div className="memo-thread-files"><OperationalMediaList files={entry.files}/></div>}
                 </div>
               </section>)}
             </div>
           </div>
-          <aside className="memo-attachments memo-thread-details" aria-label="Memo details">
+          <aside hidden={!showDetails} className="memo-attachments memo-thread-details" aria-label="Memo details">
             <h3>Memo details</h3>
             {startWorkFromMemo && !["draft","declined"].includes(active.status) && <div className="memo-response">
               <button type="button" disabled={busy} onClick={()=>startWorkFromMemo({
@@ -404,7 +459,7 @@ export default function Memos({me,composeRequest,initialMemoId,openProject,openW
             <small>Only authorised participants can view this Memo. Decisions remain separately auditable.</small>
           </aside>
           {!["draft","closed","declined"].includes(active.status) && <section className="memo-reply-composer" aria-label="Reply to Memo">
-            <label>Reply in this conversation<textarea rows={3} maxLength={30000} value={reply} disabled={busy} onChange={e=>setReply(e.target.value)}/></label>
+            <label>Reply in this conversation<textarea rows={2} maxLength={30000} value={reply} disabled={busy} onChange={e=>setReply(e.target.value)}/></label>
             <div className="memo-reply-controls"><small>Replies stay in this conversation.</small><button className="btn" type="button" disabled={busy||!reply.trim()} onClick={()=>respond("reply")}>Send reply to thread</button></div>
             {active.sender_id===me.id && !active.decision_required && <button type="button" disabled={busy} onClick={()=>respond("closed")}>Close correspondence</button>}
           </section>}
