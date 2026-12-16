@@ -26,19 +26,21 @@ test("A lead can add, complete, undo, link and share planned work", async ({ pag
   await page.setViewportSize({ width: 820, height: 1180 });
   await page.goto(fixture);
   await page.getByRole("link", { name: /Media & Technical/ }).click();
-  await page.getByRole("button", { name: "Add quick item" }).click();
-  await page.getByRole("textbox", { name: "Item", exact: true }).fill("Confirm shoot location");
-  await page.getByRole("button", { name: "Save item" }).click();
+  await page.getByRole("button", { name: "Add work", exact: true }).click();
+  await page.getByRole("textbox", { name: "What needs to be done?", exact: true }).fill("Confirm shoot location");
+  await page.getByRole("button", { name: "Save to plan" }).click();
   await page.getByRole("button", { name: "Complete Confirm shoot location" }).click();
   await expect(page.getByRole("button", { name: "Undo completion for Confirm shoot location" })).toBeVisible();
   await page.getByRole("button", { name: "Undo completion for Confirm shoot location" }).click();
-  await page.getByRole("combobox", { name: "Existing work" }).selectOption({ label: "Film Jesus Sunday testimonies" });
-  await page.getByRole("button", { name: "Link work" }).click();
+  await page.getByRole("button", { name: "Add work", exact: true }).click();
+  await page.getByRole("button", { name: "Existing assignment" }).click();
+  await page.getByRole("combobox", { name: /Choose an assignment/ }).selectOption({ label: "Film Jesus Sunday testimonies" });
+  await page.getByRole("button", { name: "Save to plan" }).click();
   await page.getByRole("button", { name: "Film Jesus Sunday testimonies" }).click();
   await expect(page.getByText("Linked work opened")).toBeVisible();
   await expect(page.getByRole("button", { name: /Complete Film Jesus Sunday/ })).toHaveCount(0);
-  await page.getByRole("button", { name: "Share with Group Pastor" }).click();
-  await expect(page.getByText("Plan shared with the Group Pastor. The memo has been sent.")).toBeVisible();
+  await page.getByRole("button", { name: "Share plan" }).click();
+  await expect(page.getByText("Your plan was shared with its authorised reviewers. The memo has been sent.")).toBeVisible();
 });
 
 test("Pastor sees requests for a decision and can respond in the plan", async ({ page }) => {

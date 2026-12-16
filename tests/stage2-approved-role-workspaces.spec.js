@@ -144,8 +144,8 @@ test("Executive Projects creates and inspects authorised collaboration without g
     expect(hierarchy.kicker.bottom).toBeLessThanOrEqual(hierarchy.title.top + 2);
     expect(hierarchy.title.bottom).toBeLessThanOrEqual(hierarchy.purpose.top + 2);
 
-    await page.getByRole("tab",{name:/^Work/}).click();
-    await expect(page.locator(".s2-project-reader .s2-project-table-scroll")).toBeVisible();
+    await page.getByRole("tab",{name:/^Tasks/}).click();
+    await expect(page.getByRole("region", { name: "Project tasks" })).toBeVisible();
     await expect(page.locator(".s2-project-reader").getByRole("button", { name: "+ Add task" })).toHaveCount(0);
     await page.screenshot({ path: "test-artifacts/stage2-approved-executive-project.png", fullPage: true });
   } finally { await context.close(); }

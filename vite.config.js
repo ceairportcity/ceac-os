@@ -1,6 +1,6 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
-import {minifyProductionCss} from "./scripts/build/production-css.mjs";
+import {minifyProductionCss, compactScale} from "./scripts/build/production-css.mjs";
 
 export default defineConfig({
   plugins: [react(), {
@@ -10,10 +10,13 @@ export default defineConfig({
     generateBundle(_options, bundle) {
       // Optimise complete CSS chunks so rules shared across source stylesheets
       // can be merged. Keep all runtime CSS in its existing stylesheet assets.
+      const styles = [];
       for (const asset of Object.values(bundle)) {
         if (asset.type !== "asset" || !asset.fileName.endsWith(".css")) continue;
+        styles.push(asset);
         asset.source = minifyProductionCss(String(asset.source), asset.fileName);
       }
+      compactScale(styles);
     },
   }],
   build: {
@@ -28,6 +31,8 @@ export default defineConfig({
       output: {
         codeSplitting: {
           groups: [
+            { name: "navigation-shell", includeDependenciesRecursively: false, test: /src[\\/]experience-v2[\\/]shell[\\/](?:GlobalSearch|ShellV2)\.jsx$/, priority: 15 },
+            { name: "icon-runtime", test: /lucide-react[\\/]dist[\\/]esm[\\/](?:Icon|createLucideIcon|defaultAttributes)\.mjs$/, priority: 16 },
             {
               name: "guide-content",
               test: /src[\\/]guide[\\/](?:guideContent|guideTours)\.js$/,

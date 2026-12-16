@@ -1,3 +1,5 @@
+import { Button } from "../experience-v2/components";
+import { workTimeout } from "../lib/workspaceFeedback";
 import { useEditorPosition } from "../lib/useEditorPosition";
 import WorkOversightWorkspace from "../components/WorkOversight";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -29,6 +31,8 @@ export default function ManagerWork({ me, openItem, goAssign, openWeeklyPlan }) 
   const [team, setTeam] = useState([]);
   const [reviews, setReviews] = useState([]);
   const [routineReviews, setRoutineReviews] = useState([]);
+  const [routineIssue, setRoutineIssue] = useState(false);
+  const [retrying, setRetrying] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const readGeneration = useRef(0);
@@ -48,6 +52,8 @@ export default function ManagerWork({ me, openItem, goAssign, openWeeklyPlan }) 
   async function load(request = ++readGeneration.current, requestedScope = actorScope) {
     setLoadedScope("");
     setLoading(true);
+    setRoutineIssue(false);
+    setRetrying(false);
     setError(null);
     setMine([]); setGiven([]); setTeam([]); setReviews([]); setRoutineReviews([]);
     try {
@@ -67,8 +73,16 @@ export default function ManagerWork({ me, openItem, goAssign, openWeeklyPlan }) 
         // the parent work item. The RPC checks the real per-item reviewer route.
         supabase.rpc("my_routine_review_queue"),
       ]);
-      const err = [mineResult.error, givenResult.error, teamResult.error, reviewResult.error, routineReviewResult.error].find(Boolean);
-      if (err) throw err;
+      const failed = [
+        ["Your work", mineResult], ["Assigned work", givenResult], ["Team work", teamResult],
+        ["Work reviews", reviewResult],
+      ].find(([, result]) => result.error);
+      if (failed) {
+        const [section, result] = failed;
+        if (!workTimeout(result.error)) throw result.error;
+        if (request === readGeneration.current) setError(section + " took too long to load. Try again.");
+        return;
+      }
       if (request !== readGeneration.current) return;
       setMine(mineResult.data || []);
       setGiven(givenResult.data || []);
@@ -76,10 +90,12 @@ export default function ManagerWork({ me, openItem, goAssign, openWeeklyPlan }) 
       setReviews((reviewResult.data || [])
         .filter((row) => row.action_kind === "review_required")
         .sort((left, right) => new Date(left.action_at) - new Date(right.action_at)));
-      setRoutineReviews(routineReviewResult.data || []);
+      if (routineReviewResult.error && !workTimeout(routineReviewResult.error)) throw routineReviewResult.error;
+      setRoutineIssue(Boolean(routineReviewResult.error));
+      setRoutineReviews(routineReviewResult.error ? [] : routineReviewResult.data || []);
     } catch (err) {
       if (request === readGeneration.current)
-        setError(humanError(err, "Manager work could not be loaded."));
+        setError(workTimeout(err) ? "Work took too long to load. Try again." : humanError(err, "Manager work could not be loaded."));
     } finally {
       if (request === readGeneration.current) {
         setLoadedScope(requestedScope);
@@ -88,6 +104,23 @@ export default function ManagerWork({ me, openItem, goAssign, openWeeklyPlan }) 
     }
   }
 
+
+  async function retryRoutineReviews() {
+    const request = readGeneration.current;
+    setRetrying(true);
+    try {
+      const { data, error: failure } = await supabase.rpc("my_routine_review_queue");
+      if (request !== readGeneration.current) return;
+      if (failure) throw failure;
+      setRoutineReviews(data || []);
+      setRoutineIssue(false);
+    } catch (failure) {
+      if (request === readGeneration.current && !workTimeout(failure))
+        setError(humanError(failure, "Routine reviews could not be loaded."));
+    } finally {
+      if (request === readGeneration.current) setRetrying(false);
+    }
+  }
 
   const pendingReviews = useMemo(() => mergeWorkReviewQueues(reviews, routineReviews), [reviews, routineReviews]);
 
@@ -108,7 +141,7 @@ export default function ManagerWork({ me, openItem, goAssign, openWeeklyPlan }) 
     ["mine", "My work", mine.filter((item) => item.status !== "cancelled").length],
     ["created", "Created by me", createdByMe.length],
     ["given", "Given out", activeGiven.length],
-    ["reviews", "For review", pendingReviews.length],
+    ["reviews", "For review", routineIssue ? null : pendingReviews.length],
     ["completed", "Completed", completedByMe.length],
     ["team", "Team work", activeTeam.length],
     ["routines", "Routines", routines.length],
@@ -139,21 +172,30 @@ export default function ManagerWork({ me, openItem, goAssign, openWeeklyPlan }) 
       onClose={() => setAddingMyWork(false)}
       onCreated={(saved) => { setSelectedWorkId(saved.id); setView("mine"); void load(); }} />}
 
-    {!scopedLoading && error && <ProductNotice tone="error" title="Could not load Manager Work">{error}</ProductNotice>}
+    {!scopedLoading && error && <ProductNotice tone="error" title="Could not load Manager Work">
+      {error}
+      <Button variant="secondary" size="compact" onClick={() => void load()}>Retry</Button>
+    </ProductNotice>}
+    {!scopedLoading && !error && routineIssue && <ProductNotice tone="attention" title="Routine reviews unavailable">
+      Routine reviews took too long to load. Your other work is available. Review totals are incomplete.
+      <Button variant="secondary" size="compact" disabled={retrying} onClick={retryRoutineReviews}>
+        {retrying ? "Retrying…" : "Retry routine reviews"}
+      </Button>
+    </ProductNotice>}
     {scopedLoading && <LoadingState label="Loading manager work…" />}
 
     {!scopedLoading && !error && view === "oversight" && <><WorkTabs items={views} value={view} onChange={setView} ariaLabel="Manager work views" /><WorkOversightWorkspace me={me} openItem={openItem} /></>}
-    {!scopedLoading && !error && view !== "oversight" && <WorkRegisterLayout me={me} rows={[...mine,...given,...team]} reviews={pendingReviews} role="manager"
+    {!scopedLoading && !error && view !== "oversight" && <WorkRegisterLayout me={me} rows={[...mine,...given,...team]} reviews={routineIssue ? null : pendingReviews} role="manager"
       selectedId={view === "reviews" ? null : selectedInView}
       onClose={() => setSelectedWorkId("none")} openItem={openItem}
-      recordCount={view === "reviews" ? pendingReviews.length : rows.length}
+      recordCount={view === "reviews" ? (routineIssue ? null : pendingReviews.length) : rows.length}
       tabs={<WorkTabs items={views} value={view} onChange={setView} ariaLabel="Manager work views" />}>
-      {view === "reviews" ? (pendingReviews.length ? <WorkGroup title="Waiting for your review" count={pendingReviews.length}>
+      {view === "reviews" ? (pendingReviews.length ? <WorkGroup title={routineIssue ? "Available reviews" : "Waiting for your review"} count={pendingReviews.length}>
         {pendingReviews.map(row=><WorkReviewRow key={`${row.action_kind}:${row.submission_id}`} title={row.routine_date ? `${row.work_title} · ${row.routine_date}` : row.work_title}
           person={row.assignee_name || "Team member"} context={row.project_name || row.unit_name}
           submitted={`submitted ${new Date(row.action_at).toLocaleString("en-GB")}`}
           note={row.routine_date ? "Review this completed routine date; its repeating schedule stays active." : "Review authority is assigned to you for this item."} onClick={() => openItem(row.work_item_id, row.routine_date || undefined)} />)}
-      </WorkGroup> : <WorkEmpty title="Nothing waiting for review" description="New submissions available to you will appear here." />)
+      </WorkGroup> : routineIssue ? null : <WorkEmpty title="Nothing waiting for review" description="New submissions available to you will appear here." />)
       : <ResponsibilityRegister key={view} rows={rows} selectedId={selectedInView}
           onSelect={setSelectedWorkId} onAdd={() => setAddingMyWork(true)}
           emptyAction={view === "given" || view === "routines" ? {label:"Give out work",onClick:()=>goAssign?.()} : undefined} />}

@@ -135,8 +135,12 @@ test("owner mockup: Announcement uses audience pills and progressive options", a
   expect(await primary.evaluate(node => getComputedStyle(node).backgroundColor)).toBe('rgb(113, 72, 232)');
   expect(await primary.evaluate(node => getComputedStyle(node).backgroundImage)).toBe('none');
   await expect(dialog.getByText("Title *", { exact: true })).toBeVisible();
-  await expect(dialog.getByText("Audience *", { exact: true })).toBeVisible();
-  await expect(dialog.getByRole("button", { name: "Everyone", exact: true })).toBeVisible();
+  await expect(dialog.getByText("Who should receive this? *", { exact: true })).toBeVisible();
+  const audience = dialog.getByRole("group", { name: "Employment audience" });
+  await expect(audience.getByRole("radio", { name: "Staff only", exact: true })).toBeChecked();
+  await expect(audience.getByRole("radio", { name: "Volunteers only", exact: true })).not.toBeChecked();
+  await expect(audience.getByRole("radio", { name: "Staff and volunteers", exact: true })).not.toBeChecked();
+  await expect(dialog.getByRole("button", { name: "Entire selected audience", exact: true })).toBeVisible();
   await expect(dialog.getByRole("button", { name: "Select departments", exact: true })).toBeVisible();
   await expect(dialog.getByRole("button", { name: "Select roles", exact: true })).toBeVisible();
   await expect(dialog.getByText("Message *", { exact: true })).toBeVisible();

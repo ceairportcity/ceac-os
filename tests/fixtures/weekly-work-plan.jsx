@@ -40,6 +40,7 @@ supabase.from = table => {
   let records = sources[table] || [];
   const results = () => ({ data: structuredClone(records), count: records.length });
   const query = {
+    is: (key, value) => { records = records.filter(row => (row[key] ?? null) === value); return query; },
     select: () => query, order: () => query, neq: () => query, not: () => query,
     eq: (key, value) => {
       if (table.startsWith("weekly_work_")) records = records.filter(row => row[key] === value);

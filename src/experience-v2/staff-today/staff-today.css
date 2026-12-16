@@ -876,3 +876,5 @@
   .staffv2-main-grid > .staffv2-coming { grid-column: auto; }
   .staffv2-focus-grid > *, .staffv2-panel { min-width: 0; }
 }
+
+.staffv2-more[open] > summary svg { transform: rotate(180deg); }

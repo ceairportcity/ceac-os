@@ -343,8 +343,8 @@ test("OCR6C Global Search opens authorised People and Announcement records", asy
   const dialog = page.getByRole("dialog", { name: "New announcement" });
   // Set a real, explicit authorised audience instead of relying on the
   // draft composer's prior/default state after the Global Search overlay.
-  await dialog.getByRole("button", { name: "Everyone", exact: true }).click();
-  await expect(dialog.getByRole("button", { name: "Everyone", exact: true })).toHaveClass(/is-active/);
+  await dialog.getByRole("button", { name: "Entire selected audience", exact: true }).click();
+  await expect(dialog.getByRole("button", { name: "Entire selected audience", exact: true })).toHaveClass(/is-active/);
   await dialog.locator("#announcement-title").fill("OCR6 Search Announcement");
   await dialog.locator("#announcement-body").fill("OCR6 searchable announcement record");
   // This still exercises an actual authorised Save Draft, not a mocked result.

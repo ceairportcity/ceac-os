@@ -432,10 +432,10 @@
   .ceac-ws .ev2-work-executive .ev2w-tabs,
   .ceac-ws .ev2-work-executive .s2-work-layout .s2-work-register > .ev2w-tabs {
     display: flex;
-    flex-wrap: wrap;
-    overflow: visible;
+    flex-wrap: nowrap;
+    overflow-x: auto;
   }
-  .ceac-ws .ev2-work-executive .ev2w-tabs button { flex: 0 1 auto; min-height: 44px; width: auto; }
+  .ceac-ws .ev2-work-executive .ev2w-tabs button { flex: 0 0 auto; white-space: nowrap; min-height: 44px; width: auto; }
   .ceac-ws .ev2-work-executive .s2-work-layout,
   .ceac-ws .ev2-work-executive .cw-oversight-columns.has-selection { grid-template-columns: minmax(0, 1fr); }
   .ceac-ws .ev2-work-executive .s2-work-inspector { position: static; }

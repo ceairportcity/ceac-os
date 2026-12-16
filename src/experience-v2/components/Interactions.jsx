@@ -18,7 +18,7 @@ import { RolePresentationContext } from "../RolePresentationContext";
 const FOCUSABLE =
   'a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
 
-function useOverlayFocus(open, containerRef, onClose, returnFocusRef) {
+export function useOverlayFocus(open, containerRef, onClose, returnFocusRef) {
   // Callback identity changes while typing are not an overlay lifecycle change.
   const latest = useRef({ onClose, returnFocusRef });
   useEffect(() => { latest.current = { onClose, returnFocusRef }; });
