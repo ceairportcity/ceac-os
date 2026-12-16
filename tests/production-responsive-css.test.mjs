@@ -20,3 +20,14 @@ test('actual compact Manager phone rules survive production compression',()=>{
   assert.match(out,/fpg9-mobile-shortcuts\{[^{}]*display:grid/);
   assert.match(out,/fpg9-workspace-previews[^{}]*\{[^{}]*display:none/);
 });
+
+test('production scale folding preserves theme overrides, public variables and CSS fallbacks', async () => {
+  const {compactScale} = await import('../scripts/build/production-css.mjs');
+  const assets = [
+    {source:':root{--ev2-space-1:.25rem;--ev2-type-label:1rem;--ev2-radius-card:var(--size)}'},
+    {source:'.dense{--ev2-type-label:12px}.row{gap:var(--ev2-space-1);font-size:var(--ev2-type-label);border-radius:var(--ev2-radius-card);padding:var(--ev2-space-1,2px)}'}
+  ];
+  compactScale(assets);
+  assert.match(assets[0].source,/--ev2-space-1:\.25rem/);
+  assert.equal(assets[1].source,'.dense{--ev2-type-label:12px}.row{gap:.25rem;font-size:var(--ev2-type-label);border-radius:var(--ev2-radius-card);padding:var(--ev2-space-1,2px)}');
+});
