@@ -1,3 +1,4 @@
+import { navigateTabs, tabStop } from "./tabNavigation";
 import { useId } from "react";
 import { motion } from "motion/react";
 import { CeacIcon } from "../icons";
@@ -12,15 +13,18 @@ export function SegmentedControl({
 }) {
   const instanceId = useId().replace(/:/g, "");
 
+  const stop = tabStop(items, value);
   return (
     <div className={`ev2c-segmented ${className}`.trim()} role="tablist" aria-label={ariaLabel}>
-      {items.map((item) => {
+      {items.map((item, index) => {
         const selected = item.value === value;
         return (
           <button
             key={item.value}
             type="button"
             role="tab"
+            tabIndex={index === stop ? 0 : -1}
+            onKeyDown={navigateTabs}
             aria-selected={selected}
             disabled={item.disabled}
             className={`ev2c-segmented-item ${selected ? "is-selected" : ""}`}

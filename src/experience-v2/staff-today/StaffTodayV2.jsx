@@ -255,9 +255,9 @@ export default function StaffTodayV2({
             <div className="staffv2-session-label">Work session</div>
             <div className="staffv2-session-line">
               <strong>{!sessionVerified ? "Verification required" : session ? staleSession ? "Check earlier workday" : since(session.started_at)  : "Not started"}</strong>
-              <StatusBadge tone={!sessionVerified ? "warning" : staleSession ? "warning" : session ? "success" : "neutral"}>
-                {!sessionVerified ? "Unverified" : staleSession ? "Review needed" : session ? "Active" : "Not started"}
-              </StatusBadge>
+              {(!sessionVerified || staleSession || session) && <StatusBadge tone={!sessionVerified || staleSession ? "warning" : "success"}>
+                {!sessionVerified ? "Unverified" : staleSession ? "Review needed" : "Active"}
+              </StatusBadge>}
             </div>
             <span>
               {!sessionVerified ? "Work-session actions are paused pending server verification." : session
@@ -526,7 +526,7 @@ export default function StaffTodayV2({
               ) : null}
             </div>
 
-            <details className="reference-disclosure staffv2-more"><summary style={{minHeight:44,padding:"12px 16px",border:"1px solid var(--ev2-line)",borderRadius:12,background:"var(--ev2-surface)",fontWeight:650,cursor:"pointer"}}>More from your week</summary>
+            <details className="reference-disclosure staffv2-more"><summary style={{minHeight:44,padding:"12px 16px",border:"1px solid var(--ev2-line)",borderRadius:12,background:"var(--ev2-surface)",fontWeight:650,cursor:"pointer"}}>More from your week <CeacIcon name="chevronDown" size="meta" decorative /></summary>
             <div className="staffv2-secondary-grid" style={{display:"grid"}}>
               <DataPanel
                 className="staffv2-panel staffv2-week"

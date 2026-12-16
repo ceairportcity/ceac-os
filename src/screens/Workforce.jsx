@@ -1,3 +1,4 @@
+import { workforceWarning, leaveBalanceLabel } from "../lib/workspaceFeedback";
 import { Fragment, Suspense, lazy, useEffect, useRef, useState } from "react";
 import { leaveStageLabel } from "../lib/leaveDecisionStage";
 import { confirmedLeaveSplitRules, hasConfirmedLeaveSplit, leavePoolLabel } from "../lib/leavePools";
@@ -63,7 +64,6 @@ export default function Workforce({ me, initialLeaveRequestId = null, initialSec
   useEffect(() => { if (initialLeaveRequestId) setTab("leave"); else if(me.is_admin&&canManage&&initialSection==="setup")setTab("setup"); }, [initialLeaveRequestId,initialSection,me.is_admin,canManage]);
   const [people,setPeople]=useState([]);
   const [sessions,setSessions]=useState([]);
-  const [lastActivity,setLastActivity]=useState([]);
   const [leave,setLeave]=useState([]);
   const [leaveEvents,setLeaveEvents]=useState([]);
   const [dayTypes,setDayTypes]=useState([]);
@@ -134,7 +134,6 @@ export default function Workforce({ me, initialLeaveRequestId = null, initialSec
     const datasets=[
       ["people", supabase.from("employment_records").select("profile_id,unit_id,manager_profile_id,employment_type,working_pattern,profiles!employment_records_profile_id_fkey(full_name,job_title,active),units(name)").eq("org_id",me.org_id).eq("employment_status","active")],
       ["sessions", supabase.from("work_sessions").select("id,profile_id,started_at,ended_at,place,end_reason,flags,lat,lng,ip,location_captured_at,location_accuracy_m,start_geofence,end_location_captured_at,end_location_status,end_location_failure,end_lat,end_lng,end_accuracy_m").eq("org_id",me.org_id).gte("started_at",since).order("started_at",{ascending:false})],
-      ["last CEAC activity", supabase.rpc("visible_last_ceac_activity")],
       ["leave", supabase.from("leave_requests").select("id,profile_id,kind,start_date,end_date,days,working_days,working_days_basis,status,reason,requested_at,decided_by,decided_at,decision_note,profiles!leave_requests_profile_id_fkey(full_name)").eq("org_id",me.org_id).order("start_date",{ascending:false})],
       ["leave history", supabase.from("leave_request_events").select("*").eq("org_id",me.org_id).order("created_at",{ascending:false})],
       ["day types", supabase.from("workforce_day_types").select("*").eq("org_id",me.org_id).eq("active",true).order("name")],
@@ -167,7 +166,6 @@ export default function Workforce({ me, initialLeaveRequestId = null, initialSec
     }
 
     setPeople(!byName.people.error ? (byName.people.data||[]).filter((row)=>row.profiles?.active!==false) : []);
-    setLastActivity(!byName["last CEAC activity"].error ? byName["last CEAC activity"].data||[] : []);
     setSessions(!byName.sessions.error ? byName.sessions.data||[] : []);
     setLeave(!byName.leave.error ? byName.leave.data||[] : []);
     setLeaveEvents(!byName["leave history"].error ? byName["leave history"].data||[] : []);
@@ -183,7 +181,7 @@ export default function Workforce({ me, initialLeaveRequestId = null, initialSec
 
     setDatasetErrors(errors);
     setAnnualWorkingDayReady(annualStageAvailable);
-    if(Object.keys(errors).length) setError("Some workforce data could not load. The affected dataset is identified below; available datasets remain usable.");
+    setError(workforceWarning(errors));
     setLoading(false);
     return {errors};
   }
@@ -195,7 +193,7 @@ export default function Workforce({ me, initialLeaveRequestId = null, initialSec
   const dayTypesById=Object.fromEntries(dayTypes.map((d)=>[d.id,d]));
   const activePolicy=policies.find((p)=>p.state==="active")||null;
   const activeRules=activePolicy?policyRules.filter((r)=>r.policy_version_id===activePolicy.id):[];
-  const confirmedLeaveSummary=<><ProductNotice tone="info" title="Confirmed leave process">The 24-day yearly allowance comprises 15 annual-leave days and one shared nine-day sick/study allowance. Each completed quarter earns 3.75 annual days and 2.25 shared days, with joiner pro-rating and ordinary year-end expiry subject to protected exceptions. Every leave request goes directly to HR for a final decision; managers do not approve or decline leave. Maternity and paternity retain their separate policy treatment.</ProductNotice>{canManage&&!hasConfirmedLeaveSplit(activeRules)?<ProductNotice tone="attention" title="Apply the confirmed leave split">The recorded policy has not yet been aligned to 15 annual days plus one shared nine-day allowance. This records a new policy version and preserves existing requests and history. <button className="btn" disabled={busy||loading||Boolean(datasetErrors["leave policies"]||datasetErrors["leave policy rules"])} onClick={activateConfirmedLeaveSplit}>Activate confirmed 15 + 9 policy</button></ProductNotice>:null}{!canManage&&myLeaveSummary?<ProductNotice tone="info" title="Your recorded leave balances">Annual leave: {myLeaveSummary.balance_available?myLeaveSummary.available_days:"unavailable"} working days available. Shared sick/study allowance: {myLeaveSummary.shared_other?.balance_available?myLeaveSummary.shared_other.available_days:"unavailable"} working days available. Pending requests do not reduce either balance.</ProductNotice>:null}{datasetErrors["my leave balances"]?<ProductNotice tone="attention" title="Your leave balances could not load">{datasetErrors["my leave balances"]}</ProductNotice>:null}{!annualWorkingDayReady?<ProductNotice tone="attention" title="Working-day counts come after migration acceptance">Existing leave requests and approvals remain available. CEAC OS will not invent working-day calculations until the annual-leave migration has passed restored-data acceptance and is separately approved.</ProductNotice>:null}</>;
+  const confirmedLeaveSummary=<><ProductNotice tone="info" title="Confirmed leave process">The 24-day yearly allowance comprises 15 annual-leave days and one shared nine-day sick/study allowance. Each completed quarter earns 3.75 annual days and 2.25 shared days, with joiner pro-rating and ordinary year-end expiry subject to protected exceptions. Every leave request goes directly to HR for a final decision; managers do not approve or decline leave. Maternity and paternity retain their separate policy treatment.</ProductNotice>{canManage&&!hasConfirmedLeaveSplit(activeRules)?<ProductNotice tone="attention" title="Apply the confirmed leave split">The recorded policy has not yet been aligned to 15 annual days plus one shared nine-day allowance. This records a new policy version and preserves existing requests and history. <button className="btn" disabled={busy||loading||Boolean(datasetErrors["leave policies"]||datasetErrors["leave policy rules"])} onClick={activateConfirmedLeaveSplit}>Activate confirmed 15 + 9 policy</button></ProductNotice>:null}{!canManage&&myLeaveSummary?<ProductNotice tone="info" title="Your recorded leave balances">Annual leave: {leaveBalanceLabel(myLeaveSummary, true)}. Shared sick/study allowance: {leaveBalanceLabel(myLeaveSummary.shared_other, true)}. Pending requests do not reduce either balance.</ProductNotice>:null}{datasetErrors["my leave balances"]?<ProductNotice tone="attention" title="Your leave balances could not load">{datasetErrors["my leave balances"]}</ProductNotice>:null}{!annualWorkingDayReady?<ProductNotice tone="attention" title="Working-day counts come after migration acceptance">Existing leave requests and approvals remain available. CEAC OS will not invent working-day calculations until the annual-leave migration has passed restored-data acceptance and is separately approved.</ProductNotice>:null}</>;
 
   function rawSchedule(profileId,date=today){
     const rows=schedules.filter((s)=>s.profile_id===profileId && s.effective_from<=date && (!s.effective_to || s.effective_to>=date));
@@ -478,7 +476,7 @@ export default function Workforce({ me, initialLeaveRequestId = null, initialSec
 
       <WorkforceTabs items={tabs} value={tab} onChange={setTab} ariaLabel="My workforce sections"/>
 
-      <details className="timeleave-policy"><summary>Leave policy &amp; balances{!canManage&&myLeaveSummary?<span> · Annual: {myLeaveSummary.balance_available?myLeaveSummary.available_days:"unavailable"} days · Sick/study: {myLeaveSummary.shared_other?.balance_available?myLeaveSummary.shared_other.available_days:"unavailable"} days</span>:null}</summary>{confirmedLeaveSummary}</details>
+      <details className="timeleave-policy"><summary>Leave policy &amp; balances{!canManage&&myLeaveSummary?<span> · Annual: {leaveBalanceLabel(myLeaveSummary)} · Sick/study: {leaveBalanceLabel(myLeaveSummary.shared_other)}</span>:null}</summary>{confirmedLeaveSummary}</details>
 
       {!activePolicy&&<ProductNotice tone="attention" title="Leave policy not configured">Your leave requests remain available. CEAC OS will not invent entitlement, accrual, carry-over or remaining-day figures from old seeded defaults.</ProductNotice>}
 
@@ -676,7 +674,7 @@ export default function Workforce({ me, initialLeaveRequestId = null, initialSec
 
       <WorkforceTabs items={tabs} value={tab} onChange={setTab} ariaLabel="Manager workforce sections"/>
 
-      <details className="timeleave-policy"><summary>Leave policy &amp; balances{!canManage&&myLeaveSummary?<span> · Annual: {myLeaveSummary.balance_available?myLeaveSummary.available_days:"unavailable"} days · Sick/study: {myLeaveSummary.shared_other?.balance_available?myLeaveSummary.shared_other.available_days:"unavailable"} days</span>:null}</summary>{confirmedLeaveSummary}</details>
+      <details className="timeleave-policy"><summary>Leave policy &amp; balances{!canManage&&myLeaveSummary?<span> · Annual: {leaveBalanceLabel(myLeaveSummary)} · Sick/study: {leaveBalanceLabel(myLeaveSummary.shared_other)}</span>:null}</summary>{confirmedLeaveSummary}</details>
 
       {!activePolicy&&<ProductNotice tone="attention" title="Leave policy not configured">HR decides all leave requests directly. CEAC OS will not invent entitlement, accrual, carry-over or remaining balance from old seeded defaults.</ProductNotice>}
 
@@ -1004,7 +1002,7 @@ export default function Workforce({ me, initialLeaveRequestId = null, initialSec
           onSchedule={canManage?(employeeId)=>{setScheduleEmployeeFocus(employeeId);setTab("setup");}:null}
           onSessions={(profileId)=>{setSessionProfileFocus(profileId);setTab("sessions");}}
           />
-      <details className="timeleave-policy"><summary>Leave policy &amp; balances{!canManage&&myLeaveSummary?<span> · Annual: {myLeaveSummary.balance_available?myLeaveSummary.available_days:"unavailable"} days · Sick/study: {myLeaveSummary.shared_other?.balance_available?myLeaveSummary.shared_other.available_days:"unavailable"} days</span>:null}</summary>{confirmedLeaveSummary}</details>
+      <details className="timeleave-policy"><summary>Leave policy &amp; balances{!canManage&&myLeaveSummary?<span> · Annual: {leaveBalanceLabel(myLeaveSummary)} · Sick/study: {leaveBalanceLabel(myLeaveSummary.shared_other)}</span>:null}</summary>{confirmedLeaveSummary}</details>
         <details className="timeleave-policy"><summary>Location evidence &amp; attendance notices</summary>{locationPanel}</details>
       </>}
 

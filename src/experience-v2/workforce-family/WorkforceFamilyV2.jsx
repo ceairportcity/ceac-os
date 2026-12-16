@@ -1,3 +1,4 @@
+import { navigateTabs, tabStop } from "../components/tabNavigation";
 import { CeacIcon } from "../icons";
 import { StatusBadge } from "../components";
 
@@ -44,13 +45,16 @@ export function WorkforcePageHeader({
 }
 
 export function WorkforceTabs({ items = [], value, onChange, ariaLabel = "Workforce sections" }) {
+  const stop = tabStop(items, value);
   return (
     <div className="ev2wf-tabs" role="tablist" aria-label={ariaLabel}>
-      {items.map(([key, label]) => (
+      {items.map(([key, label], index) => (
         <button
           key={key}
           type="button"
           role="tab"
+          tabIndex={index === stop ? 0 : -1}
+          onKeyDown={navigateTabs}
           aria-selected={value === key}
           className={value === key ? "is-selected" : ""}
           onClick={() => onChange?.(key)}

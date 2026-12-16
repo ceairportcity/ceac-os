@@ -1,3 +1,4 @@
+import { navigateTabs, tabStop } from "../components/tabNavigation";
 import { CeacIcon } from "../icons";
 import { Button, StatusBadge } from "../components";
 
@@ -79,9 +80,10 @@ export function WorkPageHeader({
 }
 
 export function WorkTabs({ items, value, onChange, ariaLabel, compact = false }) {
+  const stop = tabStop(items, value);
   return (
     <div className={`ev2w-tabs ${compact ? "ev2w-tabs-compact" : ""}`} role="tablist" aria-label={ariaLabel}>
-      {items.map((item) => {
+      {items.map((item, index) => {
         const key = Array.isArray(item) ? item[0] : item.value;
         const label = Array.isArray(item) ? item[1] : item.label;
         const count = Array.isArray(item) ? item[2] : item.count;
@@ -91,6 +93,8 @@ export function WorkTabs({ items, value, onChange, ariaLabel, compact = false })
             key={key}
             type="button"
             role="tab"
+            tabIndex={index === stop ? 0 : -1}
+            onKeyDown={navigateTabs}
             aria-selected={selected}
             className={selected ? "is-selected" : ""}
             onClick={() => onChange(key)}

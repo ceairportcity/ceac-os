@@ -1,3 +1,5 @@
+import { useRef } from "react";
+import { useOverlayFocus } from "../components/Interactions";
 import { CeacIcon } from "../icons";
 import { Button, StatusBadge } from "../components";
 import "./premium-projects.css";
@@ -379,6 +381,8 @@ export function ProjectWorkDrawer({
   formatDate,
   renderStatus,
 }) {
+  const panelRef = useRef(null);
+  useOverlayFocus(Boolean(item), panelRef, onClose);
   if (!item) return null;
   const attachments = (item.submissions || []).flatMap((submission) =>
     (submission.submission_files || []).map((file) => ({
@@ -391,6 +395,7 @@ export function ProjectWorkDrawer({
   return (
     <div className="fpg-work-drawer-bg" role="presentation" onClick={onClose}>
       <aside
+        ref={panelRef}
         className="fpg-work-drawer"
         role="dialog"
         aria-modal="true"
