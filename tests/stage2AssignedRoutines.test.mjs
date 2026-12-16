@@ -105,3 +105,15 @@ test("Manager, HR and Executive use the same real-authority routine review queue
   assert.deepEqual(reviews.map(row=>row.submission_id),["date1","task1"]);
   assert.equal(reviews[0].routine_date,"2026-12-02");
 });
+
+test("routine queue checks distinct pending work under the existing caller's authority", () => {
+  const migration = source("supabase/migrations/20261216095000_pending_routine_review_queue.sql");
+  assert.match(migration, /SECURITY INVOKER/);
+  assert.doesNotMatch(migration, /SECURITY DEFINER|GRANT EXECUTE/);
+  assert.match(migration, /recorded_by IS DISTINCT FROM \(SELECT auth.uid\(\)\)/);
+  assert.match(migration, /NOT EXISTS[\s\S]+review.occurrence_id = occurrence.id/);
+  assert.match(migration, /SELECT DISTINCT org_id, work_item_id FROM pending/);
+  assert.match(migration, /FROM candidates\s+WHERE public\.app_can_review_routine_work\(work_item_id\)/);
+  assert.match(migration, /JOIN pending AS occurrence USING \(org_id, work_item_id\)/);
+  assert.match(migration, /ORDER BY occurrence.created_at ASC, occurrence.id ASC/);
+});

@@ -263,6 +263,7 @@ test("canonical S3 migration and fifteen reviewed security migrations have uniqu
     "20261119131500_personal_weekly_plans.sql",
     "20261119155000_announcement_expiry_draft_validation.sql",
     "20261204075200_routine_review_queue.sql",
+    "20261216095000_pending_routine_review_queue.sql",
   ];
   for (const migration of stagedIntegratedSecurity) {
     assert.ok(migrations.includes(migration), "Missing single-candidate Stage 2 migration: " + migration);
