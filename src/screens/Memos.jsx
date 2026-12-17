@@ -93,7 +93,7 @@ export default function Memos({me,composeRequest,onComposed,forward,clearForward
   useEffect(()=>{
     if(!draftReady)return;
     if(forward){beginForward(forward);clearForward();}
-    else if(composeRequest){if(!form)startNew();onComposed?.();}
+    else if(composeRequest){if(!form)startNew();else textarea.current?.focus();onComposed?.();}
   },[composeRequest,forward,draftReady]);
   useEffect(()=>{
     if(!relatedWork || !draftReady)return;
@@ -457,7 +457,7 @@ export default function Memos({me,composeRequest,onComposed,forward,clearForward
                 {entry.files.length>0 && <div className="memo-thread-files"><OperationalMediaList compact files={entry.files}/></div>}
                 <div className="mx-actions">
                   {canReply&&<button type="button" onClick={()=>responseBox.current?.focus()}><Reply size={16}/> Reply</button>}
-                  {entry.body && entry.title!=="Unsent draft" && <button type="button" className="memo-forward" disabled={busy||!draftReady} onClick={()=>beginForward({author:name(entry.author),at:entry.at,body:entry.body,subject:memoCurrentSubject(active),files:entry.files})}><Forward size={15}/> Forward</button>}
+                  {entry.body && entry.title!=="Unsent draft" && <button type="button" className="memo-forward" disabled={busy||!draftReady||!attachmentFilesReady&&!attachmentError} onClick={()=>beginForward({author:name(entry.author),at:entry.at,body:entry.body,subject:memoCurrentSubject(active),files:entry.files})}><Forward size={15}/> Forward</button>}
                 </div>
               </section>)}
             </div>

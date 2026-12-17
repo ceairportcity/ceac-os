@@ -676,7 +676,7 @@ export default function Room({
   let previousAuthorId = null;
   let unreadShown = false;
 
-  return <div className={`body room-screen msg-room ${embedded ? "is-embedded" : ""}`}>
+  return <div className={`room-screen msg-room ${embedded ? "is-embedded" : "body"}`}>
     <header className="room-head">
       <button type="button" className="room-back" aria-label="Back from Room" onClick={back}>←</button>
       <div className="room-head-copy">
@@ -765,7 +765,7 @@ export default function Room({
             <div className="mx-actions" style={{ display:"flex", gap:2, flexWrap:"wrap" }}>
               <button className="room-reply-action" onClick={() => setReplyTo(message)}><Reply size={14}/> Reply</button>
               {onForward && message.body && message.body!=="Attachment" && <button type="button" className="room-reply-action"
-                disabled={Boolean(body.trim() || pendingFiles.length || replyTo || sending)}
+                disabled={Boolean(body.trim() || pendingFiles.length || selectedRefs.length || attachmentMessageId || replyTo || sending)}
                 title={body.trim() || pendingFiles.length || replyTo?"Finish your current Room message first":"Forward as a new Memo"}
                 onClick={()=>onForward({author:mine?me.full_name:message.profiles?.full_name,at:message.created_at,
                   subject:roomTitle(room),body:message.body,files:message.operational_files||[]})}><Forward size={14}/> Forward</button>}

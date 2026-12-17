@@ -105,8 +105,8 @@ export default function Inbox({ me, navigation, go, openRoom, openItem,openWeekl
     <header className="msg-head">
       <h1 aria-label="Messages"><button type="button" title="Work actions, announcements and navigation" aria-label="Messages · Work actions" aria-expanded={actionsOpen} onClick={()=>setActionsOpen(open=>!open)}>Messages</button></h1>
     <nav className="msg-sections" aria-label="Messages sections">
-      <button type="button" aria-label="Memos" aria-current={section === "memos" ? "page" : undefined} onClick={()=>switchSection("memos")}><Mail size={18}/> Memos {notifications?.memo>0 && <span aria-hidden="true" className="mx-count">{notifications.memo>99?"99+":notifications.memo}</span>}</button>
-      <button type="button" aria-label="Rooms" aria-current={section === "rooms" ? "page" : undefined} onClick={()=>switchSection("rooms")}><MessagesSquare size={18}/> Rooms {notifications?.room>0 && <span aria-hidden="true" className="mx-count">{notifications.room>99?"99+":notifications.room}</span>}</button>
+      <button type="button" aria-label="Memos" aria-current={section === "memos" ? "page" : undefined} onClick={()=>switchSection("memos")}><Mail size={18}/> Memos {notifications?.memo>0 && <span aria-hidden="true" className="ceac-notification-badge mx-count">{notifications.memo>99?"99+":notifications.memo}</span>}</button>
+      <button type="button" aria-label="Rooms" aria-current={section === "rooms" ? "page" : undefined} onClick={()=>switchSection("rooms")}><MessagesSquare size={18}/> Rooms {notifications?.room>0 && <span aria-hidden="true" className="ceac-notification-badge mx-count">{notifications.room>99?"99+":notifications.room}</span>}</button>
     </nav>
       <div>
         <button type="button" aria-label={notifications?.count?`Updates, ${notifications.count} unread`:"Updates"} className={notifications?.count?"mx-dot":""} aria-pressed={section==="updates"} onClick={()=>switchSection("updates")}><Bell size={18}/></button>
