@@ -78,6 +78,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     }
     catch (error) { result = { ok: false, explanation: "Invalid npm audit output: " + error.message }; }
     if (!result.ok) {
+      for (const [name, item] of Object.entries(JSON.parse(command.stdout).vulnerabilities || {})) {
+        if (["high","critical"].includes(item.severity)) console.error("Blocking dependency", name, item.severity, item.range, item.via, item.fixAvailable);
+      }
       console.error("Dependency audit blocked:", result.explanation);
       process.exitCode = 1;
     } else {
