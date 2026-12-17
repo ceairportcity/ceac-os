@@ -81,8 +81,19 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       for (const [name, item] of Object.entries(JSON.parse(command.stdout).vulnerabilities || {})) {
         if (["high","critical"].includes(item.severity)) console.error("Blocking dependency", name, item.severity, item.range, item.via, item.fixAvailable);
       }
-      // Inspect the registry metadata of the nearest patched release, without installing it.
-      console.error(spawnSync("npm", ["view","vite@8.3.7","version","dist.integrity","dist.tarball","dependencies","peerDependencies","--json"],{encoding:"utf8"}).stdout);
+      // Resolve the proposed lockfile in an isolated temporary directory without executing dependency scripts.
+      const {mkdtempSync,copyFileSync}=await import("node:fs");
+      const {tmpdir}=await import("node:os");
+      const cwd=mkdtempSync(tmpdir()+"/ceac-lock-");
+      for (const file of ["package.json","package-lock.json"]) copyFileSync(file,cwd+"/"+file);
+      const proposal=spawnSync("npm",["install","--package-lock-only","--save-exact","--ignore-scripts","--no-audit","--no-fund","vite@8.3.7"],{cwd,encoding:"utf8"});
+      if(proposal.status===0){
+        const prior=JSON.parse(readFileSync("package-lock.json","utf8")).packages;
+        const next=JSON.parse(readFileSync(cwd+"/package-lock.json","utf8")).packages;
+        for(const key of new Set([...Object.keys(prior),...Object.keys(next)])){
+          if(key&&JSON.stringify(prior[key])!==JSON.stringify(next[key]))console.log("Package change",JSON.stringify([key,next[key]||null]));
+        }
+      }else console.error(proposal.stderr);
       console.error("Dependency audit blocked:", result.explanation);
       process.exitCode = 1;
     } else {
