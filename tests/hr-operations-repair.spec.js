@@ -77,8 +77,8 @@ for(const width of [390,1440]){
   await page.goto('/tests/fixtures/hr-operations-repair.html');
   await page.getByRole('navigation',{name:'Messages sections'}).getByRole('button',{name:'Rooms',exact:true}).click();
   await page.getByRole('button',{name:/Other department/}).click();
-  await expect(page.getByPlaceholder('Message your unit')).toBeVisible();
-  const input=page.getByPlaceholder('Message your unit');
+  await expect(page.getByRole('textbox',{name:'Room message'})).toBeVisible();
+  const input=page.getByRole('textbox',{name:'Room message'});
   await input.fill('@Other');
   await page.locator('.room-inline-mentions').getByRole('button',{name:'Other Department Person',exact:true}).click();
   await expect(input).toHaveValue('@Other Department Person ');

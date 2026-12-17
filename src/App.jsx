@@ -60,6 +60,7 @@ const Team = lazy(() => import("./screens/Team"));
 const PersonDetail = lazy(() => import("./screens/PersonDetail"));
 const StaffTeam = lazy(() => import("./screens/StaffTeam"));
 const StaffCalendar = lazy(() => import("./screens/StaffCalendar"));
+import { getShellNavigation as messageNavigation } from "./experience-v2/shell/navigation";
 const Inbox = lazy(() => import("./screens/Inbox"));
 const OfficeSettings = lazy(() => import("./screens/OfficeSettings"));
 const ControlCenter = lazy(() => import("./screens/ControlCenter"));
@@ -615,7 +616,7 @@ export default function App() {
     }
     if (tab === "personal-calendar") return <StaffCalendar onGuideTour={openCalendarGuide} statusLabel="My calendar" key={window.location.search} me={me} openItem={openItem} openMeeting={openMeeting} initialDate={new URLSearchParams(window.location.search).get("date")} />;
     if (tab === "staff-calendar" && isStaff) return <StaffCalendar onGuideTour={openCalendarGuide} me={me} openItem={openItem} openMeeting={openMeeting} initialDate={calendarFocusDate} onFocusHandled={()=>setCalendarFocusDate(null)} />;
-    if (tab === "messages") return <Inbox
+    if (tab === "messages") return <Inbox go={go} navigation={messageNavigation({me,isAdmin,isExec,isManager:isUnitManager})}
       key={`${me.org_id}:${me.id}`}
       me={me}
       openProject={id=>navigate({tab:isAdmin?"admin-projects":isExec?"exec-projects":"projects",projectId:id})}

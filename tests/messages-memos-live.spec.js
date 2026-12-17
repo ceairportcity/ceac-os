@@ -48,6 +48,7 @@ test('real Staff Memo preserves draft/private bytes, Cc clarification and Group 
   await page.getByRole('button',{name:'Back to Memos',exact:true}).click();
   await page.getByLabel('More memo views').selectOption('drafts');
   await page.getByRole('button',{name:new RegExp(subject)}).click();
+  await page.getByRole("button",{name:"Details",exact:true}).click();
   await page.getByRole('button',{name:'Continue draft',exact:true}).click();
   await expect(page.getByLabel('Subject',{exact:true})).toHaveValue(subject);
   await expect(page.locator('.memo-draft-file')).toHaveCount(2);
@@ -63,15 +64,15 @@ test('real Staff Memo preserves draft/private bytes, Cc clarification and Group 
   await expect(copied.page.getByRole('button',{name:'Approve proposal',exact:true})).toHaveCount(0);
   await copied.page.getByLabel('Reply in this conversation').fill('Please clarify the equipment scope.');
   await copied.page.getByRole('button',{name:'Send reply to thread',exact:true}).click();
-  await expect(copied.page.getByText('Please clarify the equipment scope.',{exact:true})).toBeVisible();
+  await expect(copied.page.locator('.memo-thread-timeline').getByText('Please clarify the equipment scope.',{exact:true})).toBeVisible();
   await copied.context.close();
 
   const pastor=await openAs(browser,'exec@ceac.local.test');contexts.push(pastor.context);
   await pastor.page.getByRole('button',{name:new RegExp(subject)}).click();
-  await expect(pastor.page.getByText('Please clarify the equipment scope.',{exact:true})).toBeVisible();
+  await expect(pastor.page.locator('.memo-thread-timeline').getByText('Please clarify the equipment scope.',{exact:true})).toBeVisible();
   const downloadButton=pastor.page.getByRole('button',{name:`Download ${pdfFilename}`,exact:true});
   await expect(downloadButton).toBeVisible();
-  await expect(pastor.page.getByText('Attachments (2)',{exact:true})).toBeVisible();
+
   // The image preview also signs URLs in the background. Match the PDF's
   // registered storage path so the test never mistakes that PNG for the
   // requested download.
@@ -105,6 +106,8 @@ test('real Staff Memo preserves draft/private bytes, Cc clarification and Group 
   const image=pastor.page.getByRole('img',{name:filename,exact:true});await expect(image).toBeVisible();
   const response=await pastor.page.request.get(await image.getAttribute('src'));
   expect(response.ok()).toBeTruthy();expect((await response.body()).equals(bytes)).toBeTruthy();
+  await pastor.page.getByRole("button",{name:"Needs your decision"}).click();
+  await expect(pastor.page.getByText('Attachments (2)',{exact:true})).toBeVisible();
   await expect(pastor.page.getByRole('button',{name:'Approve proposal',exact:true})).toHaveCSS('background-color','rgb(22, 120, 201)');
   await pastor.page.getByRole('button',{name:'Approve proposal',exact:true}).click();
   await expect(pastor.page.locator('.memo-status')).toHaveText('Approved');
@@ -117,6 +120,7 @@ test('real Staff Memo preserves draft/private bytes, Cc clarification and Group 
 
   const creator=await openAs(browser,'manager@ceac.local.test');contexts.push(creator.context);
   await creator.page.getByRole('button',{name:new RegExp(subject)}).click();
+  await creator.page.getByRole("button",{name:"Details",exact:true}).click();
   const projectName=`Shareable media charter ${crypto.randomUUID()}`;
   await creator.page.getByLabel('Project title',{exact:true}).fill(projectName);
   await creator.page.getByLabel('Shareable project summary',{exact:true}).fill('Reviewed operational charter for project participants.');

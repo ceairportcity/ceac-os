@@ -37,6 +37,7 @@ for(const width of [1440,390,320])test(`Rooms timeline, composer, own removal an
  const input=page.getByRole('textbox',{name:'Room message'});const before=await input.evaluate(el=>el.clientHeight);
  await input.fill('A long message\nwith a second line\nand a third line\nand a fourth line');expect(await input.evaluate(el=>el.clientHeight)).toBeGreaterThan(before);
  await input.fill('Synthetic new message');await page.getByRole('button',{name:'Send',exact:true}).click();await expect(page.getByText('Synthetic new message',{exact:true})).toBeVisible();
+ await page.locator('.room-message').filter({hasText:'I will share the supporting documents.'}).hover();
  page.on('dialog',dialog=>dialog.accept());await page.locator('.room-message').filter({hasText:'I will share the supporting documents.'}).getByRole('button',{name:'Delete',exact:true}).click();
  await expect(page.getByText('I will share the supporting documents.',{exact:true})).toHaveCount(0);
  expect(writes.some(w=>w.name==='remove_own_room_message'&&w.body.p_message_id==='own')).toBeTruthy();
@@ -44,6 +45,7 @@ for(const width of [1440,390,320])test(`Rooms timeline, composer, own removal an
  expect(await page.locator('input[type="file"]').count()).toBeGreaterThan(0);
  await expect(page.getByRole('button',{name:/Speak|microphone/i})).toHaveCount(0);
  await page.screenshot({path:`test-artifacts/messages-rooms-${width}.png`,fullPage:true});
+ if(width>790)await page.getByRole("button",{name:"Back from Room"}).focus();
  await page.getByRole('button',{name:'Back from Room'}).click();await expect(page.getByRole('searchbox',{name:'Search Rooms'})).toBeVisible();
 });
 test('failed Room send retains the draft',async({page})=>{
@@ -54,7 +56,7 @@ for(const actor of ['copied','pastor'])test(`Memo decision controls respect ${ac
  const writes=await mock(page);await page.goto(`/tests/fixtures/messages-workspace.html?actor=${actor}`);await page.getByRole('button',{name:'Memos',exact:true}).click();await page.getByRole('button',{name:/Media Team Digital Transformation Initiative/}).click();
  await expect(page.getByText('Digital transformation proposal',{exact:true})).toBeVisible();
  if(actor==='copied'){await expect(page.getByRole('button',{name:'Approve proposal',exact:true})).toHaveCount(0);await expect(page.getByRole('button',{name:'Send reply'})).toBeVisible();}
- else {await expect(page.getByRole('button',{name:'Approve proposal',exact:true})).toHaveCSS('background-color','rgb(22, 120, 201)');await page.getByRole('button',{name:'Approve proposal',exact:true}).click();await expect(page.locator('.memo-status')).toHaveText('Approved');expect(writes.filter(w=>w.name==='respond_to_memo')).toHaveLength(1);}
+ else {await page.getByRole("button",{name:"Needs your decision"}).click();await expect(page.getByRole('button',{name:'Approve proposal',exact:true})).toHaveCSS('background-color','rgb(22, 120, 201)');await page.getByRole('button',{name:'Approve proposal',exact:true}).click();await expect(page.locator('.memo-status')).toHaveText('Approved');expect(writes.filter(w=>w.name==='respond_to_memo')).toHaveLength(1);}
 });
 for(const width of [1440,390,320])test(`Memo composition retains failed send and restricts decision recipient at ${width}px`,async({page})=>{
  await page.setViewportSize({width,height:960});const writes=await mock(page,{denySend:true});await page.goto('/tests/fixtures/messages-workspace.html');await page.getByRole('button',{name:'New Memo',exact:true}).click();
@@ -92,13 +94,16 @@ for(const width of [1440,1024,900,320])test(`Memo reader keeps document and auth
  await page.goto('/tests/fixtures/messages-workspace.html?actor=pastor');
  await page.getByRole('button',{name:'Memos',exact:true}).click();
  await page.getByRole('button',{name:/Media Team Digital Transformation Initiative/}).click();
- await expect(page.getByRole('button',{name:'Approve proposal',exact:true})).toBeVisible();
+ await expect(page.locator(".memo-thread-details")).toBeHidden();
+ await expect(page.getByRole("textbox",{name:"Reply in this conversation"})).toBeVisible();
+ await page.getByRole("button",{name:"Needs your decision"}).click();
+ await expect(page.getByRole("button",{name:"Approve proposal",exact:true})).toBeVisible();
  const document=await page.locator('.memo-document').boundingBox();
  const details=await page.locator('.memo-thread-details').boundingBox();
  const actions=await page.locator('.memo-response').boundingBox();
  const composer=await page.locator('.memo-reply-composer').boundingBox();
  expect(document).toBeTruthy();expect(details).toBeTruthy();expect(actions).toBeTruthy();expect(composer).toBeTruthy();
- await expect(page.getByRole('textbox',{name:'Reply in this conversation'})).toBeVisible();
+
  await expect(page.locator('.memo-thread-timeline .memo-thread-entry')).toHaveCount(1);
  await expect(page.getByRole('complementary',{name:'Memo details'})).toBeVisible();
  await expect(page.getByRole('region',{name:'Memo attachments'})).toBeVisible();
@@ -106,16 +111,16 @@ for(const width of [1440,1024,900,320])test(`Memo reader keeps document and auth
  expect(actions.x).toBeGreaterThanOrEqual(details.x);
  expect(actions.y).toBeGreaterThanOrEqual(details.y);
  expect(actions.x+actions.width).toBeLessThanOrEqual(details.x+details.width+1);
- if(width>1100){
-  await expect(page.locator('.memo-reader[data-reading]')).toHaveCSS('display','grid');
-  expect(details.x).toBeGreaterThanOrEqual(document.x+document.width-1);
-  expect(details.width).toBeLessThanOrEqual(260);
-  expect(composer.x+composer.width).toBeLessThanOrEqual(details.x+1);
- } else {
-  expect(composer.y).toBeGreaterThanOrEqual(document.y+document.height-1);
-  expect(details.y).toBeGreaterThanOrEqual(composer.y+composer.height-1);
-  expect(document.width).toBeGreaterThan(250);
- }
+ expect(details.width).toBeLessThanOrEqual(Math.min(470,width));
+ expect(details.x).toBeGreaterThanOrEqual(0);
+ expect(details.x+details.width).toBeLessThanOrEqual(width);
+ await page.getByRole("button",{name:"Close memo details"}).click();
+ await expect(page.locator(".memo-thread-details")).toBeHidden();
+ const reader=await page.locator(".memo-reader").boundingBox();
+ expect(document.width).toBeGreaterThanOrEqual(reader.width-1);
+ expect(document.width).toBeGreaterThan(250);
+ expect(composer.y).toBeGreaterThanOrEqual(document.y+document.height-1);
+ expect(composer.height).toBeLessThan(75);
  if(width<=760){
   await expect(page.getByRole('button',{name:'Back to Memo list'})).toBeVisible();
  }
@@ -131,6 +136,7 @@ for(const allowed of [true,false])test(`Memo project conversion follows existing
  await page.getByRole('button',{name:'Memos',exact:true}).click();
  await page.getByRole('button',{name:/Media Team Digital Transformation Initiative/}).click();
  await expect(page.locator('.memo-status')).toHaveText('Approved');
+ await page.getByRole("button",{name:"Details",exact:true}).click();
  if(allowed){
   await expect(page.getByLabel('Project title',{exact:true})).toBeVisible();
   const department=page.getByRole('combobox',{name:'Project lead department',exact:true});
@@ -167,6 +173,7 @@ for(const source of ["memo","room"])test("Forward one "+source+" message with fr
    await expect(page.locator('.memo-thread-details')).toBeHidden();
    await page.getByRole("button",{name:"Details",exact:true}).click();
    await expect(page.locator('.memo-thread-details')).toBeVisible();
+   await page.getByRole("button",{name:"Close memo details"}).click();
    await page.getByRole("button",{name:"Forward",exact:true}).click();
  }
  await expect(page.getByLabel("Subject",{exact:true})).toHaveValue(/^Fwd: /);
@@ -187,4 +194,3 @@ for(const source of ["memo","room"])test("Forward one "+source+" message with fr
  expect(saved.p_cc).toEqual([]);
  expect(saved.p_decision_required).toBe(false);
 });
-

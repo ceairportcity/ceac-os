@@ -17,3 +17,13 @@ export function useMessageMarks(me, kind) {
   }
   return [id=>marks.includes(id),toggle];
 }
+
+export function inboxTime(value){
+  if(!value)return "";
+  const date=new Date(value), now=new Date();
+  const opts={timeZone:"Africa/Accra"};
+  const days=Math.floor(+now/86400000)-Math.floor(+date/86400000);
+  if(days===0)return date.toLocaleTimeString("en-US",{...opts,hour:"numeric",minute:"2-digit"});
+  if(days===1)return "Yesterday";
+  return date.toLocaleDateString("en-GB",{...opts,...(days>1&&days<7?{weekday:"short"}:{day:"numeric",month:"short"})});
+}
