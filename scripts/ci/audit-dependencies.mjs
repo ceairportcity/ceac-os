@@ -81,6 +81,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       for (const [name, item] of Object.entries(JSON.parse(command.stdout).vulnerabilities || {})) {
         if (["high","critical"].includes(item.severity)) console.error("Blocking dependency", name, item.severity, item.range, item.via, item.fixAvailable);
       }
+      // Inspect the registry metadata of the nearest patched release, without installing it.
+      console.error(spawnSync("npm", ["view","vite@8.3.7","version","dist.integrity","dist.tarball","dependencies","peerDependencies","--json"],{encoding:"utf8"}).stdout);
       console.error("Dependency audit blocked:", result.explanation);
       process.exitCode = 1;
     } else {
