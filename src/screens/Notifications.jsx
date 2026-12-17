@@ -71,7 +71,7 @@ export default function Notifications({me,notificationCounts,settingsOnly=false,
       </button>)}
     </nav>
     {!data?<p role="status" className="ceac-updates-empty">Verifying your notifications…</p>
-      : !entries.length?<div className="ceac-updates-empty"><CheckCircle2 size={20}/> Nothing in this category needs your attention.</div>
+      : !entries.length?<div className="ceac-updates-empty"><CheckCircle2 size={20}/> {filter==="unread"?"No unread updates.": "Nothing in this category needs your attention."} {filter==="unread"&&data?.attention>0&&<button type="button" onClick={()=>{setFilter("attention");setVisibleCount(40);}}>Review open actions ({data.attention})</button>}</div>
       : <div className="ceac-updates-list">{entries.slice(0,visibleCount).map(row=>{
         const Icon=typeIcons[row.type]||Bell;
         return <button type="button" className={"ceac-updates-entry is-"+row.level} key={row.id} disabled={Boolean(busy)}

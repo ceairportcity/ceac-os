@@ -1,3 +1,4 @@
+import { FileText } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import {
   OPERATIONAL_FILE_ACCEPT,
@@ -164,7 +165,7 @@ export function OperationalFileList({
 }
 
 
-export function OperationalMediaList({ files = [] }) {
+export function OperationalMediaList({ files = [], compact=false }) {
   const [urls, setUrls] = useState({});
   const [error, setError] = useState(null);
   const [loadedMediaKey, setLoadedMediaKey] = useState(null);
@@ -245,6 +246,12 @@ export function OperationalMediaList({ files = [] }) {
       if (file.mime_type?.startsWith("video/") && url) return <div className="operational-media-video" key={file.id}>
         <video controls preload="metadata" src={url} aria-label={file.filename} />
         <span>{file.filename}</span>
+      </div>;
+      if(compact&&file.state==="active")return <div key={file.id} className="mx-file">
+        <button type="button" title="Download" aria-label={`Download ${file.filename}`} onClick={()=>void downloadMedia(file)}><FileText size={26} color="#ce4149"/></button>
+        <button type="button" aria-label={`Open ${file.filename}`} onClick={()=>void openMedia(file)}>
+          {file.filename}<small>{file.filename.split(".").at(-1).toUpperCase()} · {formatOperationalFileSize(file.size_bytes)}</small>
+        </button>
       </div>;
       return <div className="operational-media-file" key={file.id}>
         <strong>{file.filename}</strong><span>{formatOperationalFileSize(file.size_bytes)} · private CEAC file</span>

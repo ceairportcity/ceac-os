@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useReducedMotion } from "motion/react";
 import { supabase } from "../lib/supabase";
 import { memoPersonIdentity } from "../lib/memos";
-import { Info, Trash2, Paperclip } from "lucide-react";
+import { Ellipsis, ArrowUp, Forward, Reply, Pin, Info, Trash2, Paperclip } from "lucide-react";
 import "./MessagesWorkspace.css";
 import { OperationalMediaList } from "../components/OperationalFiles";
 import { listOperationalFilesForContexts, uploadOperationalFileWithRetry, validateOperationalFile, OPERATIONAL_FILE_ACCEPT } from "../lib/operationalFiles";
@@ -46,6 +46,7 @@ function uniqueById(rows) {
 export default function Room({
   me,
   embedded = false,
+  onForward, pinned, togglePin, onCount,
   onMessagesChanged,
   context,
   back,
@@ -217,6 +218,10 @@ export default function Room({
       markRead(room.id);
     });
   }, [loading, room?.id]);
+
+  useEffect(()=>{
+    if(room?.id&&!loading)onCount?.({id:room.id,count:messages.length,more:hasOlder});
+  },[room?.id,loading,messages.length,hasOlder,onCount]);
 
   async function roomQueryForContext() {
     let query = supabase.from("rooms")
@@ -671,30 +676,27 @@ export default function Room({
   let previousAuthorId = null;
   let unreadShown = false;
 
-  return <div className={`body room-screen msg-room ${embedded ? "is-embedded" : ""}`}>
+  return <div className={`room-screen msg-room ${embedded ? "is-embedded" : "body"}`}>
     <header className="room-head">
       <button type="button" className="room-back" aria-label="Back from Room" onClick={back}>←</button>
       <div className="room-head-copy">
-        <span>{roomLabel(room)}</span>
         <h1>{roomTitle(room)}</h1>
+        <span>{room?.kind==="unit"?"Unit room · Everyone":roomLabel(room)}</span>
+
       </div>
-      <span className="room-live-status" role="status" data-state={realtimeStatus}>
-        <span className="room-live-dot" aria-hidden="true" />
-        {realtimeStatus === "connected" ? "Live updates" : realtimeStatus === "connecting" ? "Connecting" : "Updates offline"}
-      </span>
+      {togglePin && <button type="button" aria-label={pinned?"Unpin room":"Pin room"} aria-pressed={pinned} onClick={togglePin}><Pin size={17} fill={pinned?"currentColor":"none"}/></button>}
+
     <button type="button" className="room-details-toggle" aria-label="Room details" aria-expanded={detailsOpen} onClick={() => setDetailsOpen(open => !open)}><Info size={18} /></button>
+      {embedded&&<button type="button" aria-label={panel?"Close Room actions":"Add context or action"} aria-expanded={Boolean(panel)} onClick={()=>setPanel(panel?null:"actions")}><Ellipsis size={18}/></button>}
     </header>
 
     {detailsOpen && <aside className="msg-details" aria-label="Room details">
       <button type="button" onClick={() => setDetailsOpen(false)} aria-label="Close Room details">×</button>
       <h2>{roomTitle(room)}</h2><p>{roomLabel(room)}</p>
-      <h3>Available participants</h3><p>{me.full_name}</p>{participants.map(person => <p key={person.id}>{person.full_name}</p>)}
-      {room?.kind === "project" && <button type="button" onClick={() => openProject?.(room.project_id)}>Open linked project</button>}
-      <h3>Files in this conversation</h3><OperationalMediaList files={messages.flatMap(row => row.operational_files || [])} />
-    </aside>}
-
-    {error && <div className="flag flag-brick room-error"><h4>Room could not complete that</h4>{error}<button className="btn btn-ghost btn-sm" onClick={loadInitialRoom}>Refresh Room</button> <a href="/?tab=technical-help&issue=room-upload">Report a problem</a></div>}
-
+      <span className="room-live-status" role="status" data-state={realtimeStatus}>
+        <span className="room-live-dot" aria-hidden="true" />
+        {realtimeStatus === "connected" ? "Live updates" : realtimeStatus === "connecting" ? "Connecting" : "Updates offline"}
+      </span>
     {scopeRooms.length > 1 && <nav className="room-scope-strip" aria-label="Unit conversations">
       {scopeRooms.map((entry) => <button key={entry.id} className={entry.id === room?.id ? "on" : ""} onClick={() => entry.id === room?.id ? null : onRoomChange?.(contextForRoom(entry))}>
         {entry.kind === "unit" ? "Everyone" : roomTitle(entry)}
@@ -708,6 +710,14 @@ export default function Room({
           ? `This conversation is for ${roomTitle(room)}. The Unit Manager can coordinate here; it is not a private DM.`
           : "Operational communication for this unit. Use a sub-team conversation when the message is only for that lane."}
     </div>
+      <h3>Available participants</h3><p>{me.full_name}</p>{participants.map(person => <p key={person.id}>{person.full_name}</p>)}
+      {room?.kind === "project" && <button type="button" onClick={() => openProject?.(room.project_id)}>Open linked project</button>}
+      <h3>Files in this conversation</h3><OperationalMediaList files={messages.flatMap(row => row.operational_files || [])} />
+    </aside>}
+
+    {error && <div className="flag flag-brick room-error"><h4>Room could not complete that</h4>{error}<button className="btn btn-ghost btn-sm" onClick={loadInitialRoom}>Refresh Room</button> <a href="/?tab=technical-help&issue=room-upload">Report a problem</a></div>}
+
+
 
     <main ref={feedRef} className="room-feed" aria-live="polite" onScroll={handleFeedScroll}>
       {loading && <div className="spin">Opening Room...</div>}
@@ -732,8 +742,8 @@ export default function Room({
           <article className={`room-message ${mine ? "mine" : ""}`}>
             <span className="msg-avatar" aria-hidden="true">{(message.profiles?.full_name || (mine?me.full_name:"?")).split(/\s+/).slice(0,2).map(name => name[0]).join("")}</span>
             <div className="room-message-meta">
-              <strong>{mine ? (me.full_name || "You")+" (You)" : message.profiles?.full_name || "Name unavailable"}</strong>
-              <time>{timeLabel(message.created_at)}</time>
+              <strong>{mine ? embedded?"You":(me.full_name || "You")+" (You)" : message.profiles?.full_name || "Name unavailable"}</strong>
+              <time>{embedded?new Date(message.created_at).toLocaleTimeString("en-US",{hour:"numeric",minute:"2-digit",timeZone:"Africa/Accra"}):timeLabel(message.created_at)}</time>
             </div>
             {showAuthorDetails && authorDetails[message.author_id] && <small className="room-author-detail">{authorDetails[message.author_id]}</small>}
             {message.reply_to_id && !parent && <div className="room-reply-context">Reply to an earlier or unavailable message</div>}
@@ -752,11 +762,16 @@ export default function Room({
                 <strong>{ref.label || "Open record"}</strong>
               </button>)}
             </div>}
-            <div style={{ display:"flex", gap:8, flexWrap:"wrap" }}>
-              <button className="room-reply-action" onClick={() => setReplyTo(message)}>Reply</button>
-              {mine && <button className="room-reply-action" disabled={Boolean(removing)} onClick={() => removeMessage(message)}><Trash2 size={13} aria-hidden="true" /> {removing === message.id ? "Deleting…" : "Delete"}</button>}
+            <div className="mx-actions" style={{ display:"flex", gap:2, flexWrap:"wrap" }}>
+              <button className="room-reply-action" onClick={() => setReplyTo(message)}><Reply size={14}/> Reply</button>
+              {onForward && message.body && message.body!=="Attachment" && <button type="button" className="room-reply-action"
+                disabled={Boolean(body.trim() || pendingFiles.length || selectedRefs.length || attachmentMessageId || replyTo || sending)}
+                title={body.trim() || pendingFiles.length || replyTo?"Finish your current Room message first":"Forward as a new Memo"}
+                onClick={()=>onForward({author:mine?me.full_name:message.profiles?.full_name,at:message.created_at,
+                  subject:roomTitle(room),body:message.body,files:message.operational_files||[]})}><Forward size={14}/> Forward</button>}
+              {mine && <button className="room-reply-action secondary-action" disabled={Boolean(removing)} onClick={() => removeMessage(message)}><Trash2 size={13} aria-hidden="true" /> {removing === message.id ? "Deleting…" : "Delete"}</button>}
               {startWorkFromMessage && !(message.room_message_refs || []).some((ref) => ref.object_type === "work_item") &&
-                <button className="room-reply-action" onClick={() => startWorkFromMessage({
+                <button className="room-reply-action secondary-action" onClick={() => startWorkFromMessage({
                   title: message.body,
                   sourceRoomId: room.id,
                   sourceMessageId: message.id,
@@ -794,6 +809,7 @@ export default function Room({
       </div>}
 
       {panel === "actions" && <div className="room-plus-panel">
+        {embedded&&<button type="button" aria-label="Attach file" disabled={sending} onClick={()=>{setPanel(null);attachmentRef.current?.click();}}><Paperclip size={18}/> Attach file</button>}
         {scopeRooms.length > 1 && <button onClick={() => setPanel("scope")}><span>◎</span><div><strong>Choose conversation</strong><small>Everyone or a sub-team</small></div></button>}
         {workOptions.length > 0 && <button onClick={() => setPanel("work")}><span>✓</span><div><strong>Link work</strong><small>Keep the task in the conversation</small></div></button>}
         {projectOptions.length > 0 && <button onClick={() => setPanel("project")}><span>▱</span><div><strong>Link project</strong><small>Add project context</small></div></button>}
@@ -831,7 +847,7 @@ export default function Room({
       {pendingFiles.length > 0 && <div className="room-pending-files">{pendingFiles.map(file => <span key={file.name+file.size}>{file.name}<button type="button" disabled={sending} aria-label={`Remove ${file.name}`} onClick={() => setPendingFiles(files => files.filter(row => row !== file))}>×</button></span>)}</div>}
 
       <div className="room-composer-row room-composer-v2">
-        <button type="button" className="room-attach" aria-label="Attach file" disabled={sending} onClick={() => attachmentRef.current?.click()}><Paperclip size={18}/></button>
+        <button hidden={embedded} type="button" className="room-attach" aria-label="Attach file" disabled={sending} onClick={() => attachmentRef.current?.click()}><Paperclip size={18}/></button>
         <input ref={attachmentRef} type="file" hidden multiple accept={OPERATIONAL_FILE_ACCEPT} disabled={sending} onChange={event => {
           try {
             const selected = [...(event.target.files || [])]; selected.forEach(validateOperationalFile);
@@ -841,7 +857,7 @@ export default function Room({
           event.target.value="";
         }}/>
 
-        <button type="button" className={"room-plus " + (panel ? "on" : "")}
+        <button hidden={embedded} type="button" className={"room-plus " + (panel ? "on" : "")}
           aria-label={panel ? "Close Room actions" : "Add context or action"}
           aria-expanded={Boolean(panel)} onClick={() => setPanel((current) => current ? null : "actions")}>
           {panel ? "×" : "+"}</button>
@@ -853,7 +869,7 @@ export default function Room({
             value={body}
             maxLength={8000}
             aria-label="Room message"
-            placeholder={!room?.id ? "Opening Room…" : room?.kind === "project" ? "Message the project team" : room?.kind === "sub_team" ? `Message ${roomTitle(room)}` : "Message your unit"}
+            placeholder={!room?.id ? "Opening Room…" : embedded?"Message this room…" : room?.kind === "project" ? "Message the project team" : room?.kind === "sub_team" ? `Message ${roomTitle(room)}` : "Message your unit"}
             onChange={(event) => updateBody(event.target.value)}
             onKeyDown={(event) => {
               if (!event.nativeEvent.isComposing && event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
@@ -862,9 +878,9 @@ export default function Room({
             }}
           />
         </div>
-        <button className="room-send" disabled={sending || loading || !room?.id || (!body.trim() && !pendingFiles.length)} onClick={send}>{sending ? sendStage : attachmentMessageId ? "Retry attachments" : "Send"}</button>
+        <button className="room-send" aria-label={sending?sendStage:attachmentMessageId?"Retry attachments":"Send"} disabled={sending || loading || !room?.id || (!body.trim() && !pendingFiles.length)} onClick={send}>{sending ? sendStage : attachmentMessageId ? "Retry attachments" : embedded?<ArrowUp size={18}/>:"Send"}</button>
       </div>
-      <small>Work communication only · @ mentions notify people inside this Room</small>
+      {!embedded&&<small>Work communication only · @ mentions notify people inside this Room</small>}
     </footer>
   </div>;
 }
